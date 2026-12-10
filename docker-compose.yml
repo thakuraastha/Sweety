@@ -1,4 +1,4 @@
-# Starts PostgreSQL, Redis, the API, the reminder worker and the React app.
+# Starts PostgreSQL, Redis, the API, the background worker (reminders and doctor alert emails) and the React app.
 #   docker compose up --build
 # App: http://localhost:8080   API: http://localhost:4000/api/health
 services:
@@ -40,6 +40,23 @@ services:
       CLIENT_ORIGIN: http://localhost:8080
       APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Kolkata}
       REMINDER_CRON: ${REMINDER_CRON:-0 20 * * *}
+      APP_URL: ${APP_URL:-http://localhost:8080}
+      # AI assistant (optional). For Ollama running on your computer use the default base URL
+      # and set LLM_MODEL (e.g. LLM_MODEL=qwen2.5:7b docker compose up).
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-}
+      EMERGENCY_NUMBER: ${EMERGENCY_NUMBER:-112}
+      # Doctor alert emails (optional; logged when SMTP_HOST is empty)
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-Sweety <no-reply@example.com>}
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
     ports:
       - '${API_PORT:-4000}:4000'
     depends_on:
@@ -53,6 +70,8 @@ services:
     build: ./server
     command: ['npm', 'run', 'worker']
     environment: *server-env
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
     depends_on:
       db:
         condition: service_healthy
