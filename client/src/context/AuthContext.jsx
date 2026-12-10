@@ -22,11 +22,24 @@ export function AuthProvider({ children }) {
   }, [logout]);
 
   const value = useMemo(
-    () => ({ user: auth?.user ?? null, isLoggedIn: Boolean(auth?.token), login, register, logout }),
+    () => ({
+      user: auth?.user ?? null,
+      // Accounts created before roles existed are patients
+      role: auth?.user?.role ?? 'patient',
+      isLoggedIn: Boolean(auth?.token),
+      login,
+      register,
+      logout,
+    }),
     [auth, login, register, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+// Where each role lands after logging in
+export function homePath(role) {
+  return role === 'doctor' ? '/patients' : '/';
 }
 
 export function useAuth() {

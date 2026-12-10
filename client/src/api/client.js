@@ -60,6 +60,16 @@ export const api = {
   updateReading: (id, reading) => request(`/readings/${id}`, { method: 'PUT', body: reading }),
   deleteReading: (id) => request(`/readings/${id}`, { method: 'DELETE' }),
 
+  // type: 'daily' | 'month-to-date' | 'monthly' | 'trend'
   getReport: (type, date) => request(`/reports/${type}?date=${date}`),
-  getTrend: (date) => request(`/reports/trend?date=${date}`),
+
+  // Patient: doctors who can see my reports
+  listDoctors: () => request('/doctors'),
+  addDoctor: (email) => request('/doctors', { method: 'POST', body: { email } }),
+  removeDoctor: (doctorId) => request(`/doctors/${doctorId}`, { method: 'DELETE' }),
+
+  // Doctor: my patients and their reports
+  listPatients: () => request('/patients'),
+  getPatient: (patientId) => request(`/patients/${patientId}`),
+  getPatientReport: (patientId, type, date) => request(`/patients/${patientId}/reports/${type}?date=${date}`),
 };

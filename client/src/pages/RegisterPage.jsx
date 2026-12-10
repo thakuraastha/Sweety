@@ -7,7 +7,7 @@ import { useAuth } from '../context/AuthContext';
 export default function RegisterPage() {
   const { register, isLoggedIn } = useAuth();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ name: '', email: '', password: '' });
+  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'patient' });
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -42,6 +42,28 @@ export default function RegisterPage() {
             {formError}
           </div>
         )}
+        <fieldset className="role-choice">
+          <legend>I am a</legend>
+          {[
+            { value: 'patient', label: 'Patient', hint: 'Record my readings' },
+            { value: 'doctor', label: 'Doctor', hint: "View my patients' reports" },
+          ].map((option) => (
+            <label key={option.value} className={form.role === option.value ? 'selected' : undefined}>
+              <input
+                type="radio"
+                name="role"
+                value={option.value}
+                checked={form.role === option.value}
+                onChange={handleChange}
+              />
+              <span>
+                <strong>{option.label}</strong>
+                <small>{option.hint}</small>
+              </span>
+            </label>
+          ))}
+          {errors.role && <p className="field-error">{errors.role}</p>}
+        </fieldset>
         <FormField id="name" label="Name" error={errors.name}>
           <input id="name" name="name" autoComplete="name" value={form.name} onChange={handleChange} />
         </FormField>

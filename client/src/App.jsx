@@ -5,6 +5,9 @@ import LoginPage from './pages/LoginPage';
 import RegisterPage from './pages/RegisterPage';
 import ReadingsPage from './pages/ReadingsPage';
 import ReportsPage from './pages/ReportsPage';
+import DoctorsPage from './pages/DoctorsPage';
+import PatientsPage from './pages/PatientsPage';
+import PatientReportsPage from './pages/PatientReportsPage';
 
 export default function App() {
   return (
@@ -14,10 +17,18 @@ export default function App() {
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
-          <Route element={<ProtectedRoute />}>
+
+          <Route element={<ProtectedRoute role="patient" />}>
             <Route path="/" element={<ReadingsPage />} />
             <Route path="/reports" element={<ReportsPage />} />
+            <Route path="/doctors" element={<DoctorsPage />} />
           </Route>
+
+          <Route element={<ProtectedRoute role="doctor" />}>
+            <Route path="/patients" element={<PatientsPage />} />
+            <Route path="/patients/:patientId" element={<PatientReportsPage />} />
+          </Route>
+
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </main>
