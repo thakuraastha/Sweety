@@ -1,5 +1,7 @@
-// Creates a demo user with sample readings for the previous month and this month (up to today).
-// Safe to run more than once: the demo user is deleted and re-created each time.
+// Creates demo accounts:
+//   - two patients with sample readings for the previous month and this month (up to today)
+//   - a doctor who can view both patients' reports
+// Safe to run more than once: the demo accounts are deleted and re-created each time.
 const bcrypt = require('bcryptjs');
 const pool = require('./pool');
 const migrate = require('./migrate');
@@ -7,7 +9,11 @@ const config = require('../config');
 const { todayInTimeZone, toDateString } = require('../utils/dates');
 const { SLOTS } = require('../utils/slots');
 
-const DEMO_USER = { name: 'Demo Patient', email: 'demo@sweety.app', password: 'Demo@1234' };
+const DEMO_PATIENTS = [
+  { name: 'Demo Patient', email: 'demo@sweety.app', password: 'Demo@1234', seed: 42, offset: 0 },
+  { name: 'Ravi Kumar', email: 'ravi@sweety.app', password: 'Demo@1234', seed: 7, offset: 25 },
+];
+const DEMO_DOCTOR = { name: 'Dr. Meera Rao', email: 'doctor@sweety.app', password: 'Doctor@1234' };
 
 // Typical ranges per slot, so the sample data looks realistic.
 const SLOT_RANGES = {
@@ -26,8 +32,9 @@ function createRandom(seed) {
   };
 }
 
-function buildReadings(today) {
-  const random = createRandom(42);
+// `offset` shifts all values up, so the second patient's numbers look different.
+function buildReadings(today, seed, offset) {
+  const random = createRandom(seed);
   const [year, month, day] = today.split('-').map(Number);
   const start = new Date(Date.UTC(year, month - 2, 1)); // 1st of the previous month
   const end = new Date(Date.UTC(year, month - 1, day));
@@ -45,7 +52,7 @@ function buildReadings(today) {
 
     for (const slot of slots) {
       const [min, max] = SLOT_RANGES[slot];
-      let value = Math.round(min + random() * (max - min));
+      let value = Math.round(min + offset + random() * (max - min));
       if (random() < 0.03) value = 62 + Math.round(random() * 6); // an occasional low
       readings.push({ date, slot, value });
     }
@@ -53,32 +60,43 @@ function buildReadings(today) {
   return readings;
 }
 
+async function createUser(client, { name, email, password }, role) {
+  const passwordHash = await bcrypt.hash(password, 10);
+  const { rows } = await client.query(
+    'INSERT INTO users (name, email, password_hash, role) VALUES ($1, $2, $3, $4) RETURNING id',
+    [name, email, passwordHash, role]
+  );
+  return rows[0].id;
+}
+
 async function seed() {
   await migrate();
+  const today = todayInTimeZone(config.timeZone);
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    await client.query('DELETE FROM users WHERE email = $1', [DEMO_USER.email]);
+    const emails = [...DEMO_PATIENTS.map((p) => p.email), DEMO_DOCTOR.email];
+    await client.query('DELETE FROM users WHERE email = ANY($1)', [emails]);
 
-    const passwordHash = await bcrypt.hash(DEMO_USER.password, 10);
-    const { rows } = await client.query(
-      'INSERT INTO users (name, email, password_hash) VALUES ($1, $2, $3) RETURNING id',
-      [DEMO_USER.name, DEMO_USER.email, passwordHash]
-    );
-    const userId = rows[0].id;
+    const doctorId = await createUser(client, DEMO_DOCTOR, 'doctor');
 
-    const readings = buildReadings(todayInTimeZone(config.timeZone));
-    for (const r of readings) {
-      await client.query('INSERT INTO readings (user_id, reading_date, slot, value) VALUES ($1, $2, $3, $4)', [
-        userId,
-        r.date,
-        r.slot,
-        r.value,
-      ]);
+    for (const patient of DEMO_PATIENTS) {
+      const patientId = await createUser(client, patient, 'patient');
+      const readings = buildReadings(today, patient.seed, patient.offset);
+      for (const r of readings) {
+        await client.query('INSERT INTO readings (user_id, reading_date, slot, value) VALUES ($1, $2, $3, $4)', [
+          patientId,
+          r.date,
+          r.slot,
+          r.value,
+        ]);
+      }
+      await client.query('INSERT INTO doctor_patients (doctor_id, patient_id) VALUES ($1, $2)', [doctorId, patientId]);
+      console.log(`Patient ${patient.email} (password: ${patient.password}) - ${readings.length} readings`);
     }
 
     await client.query('COMMIT');
-    console.log(`Seeded demo user ${DEMO_USER.email} (password: ${DEMO_USER.password}) with ${readings.length} readings.`);
+    console.log(`Doctor  ${DEMO_DOCTOR.email} (password: ${DEMO_DOCTOR.password}) - can view both patients`);
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
