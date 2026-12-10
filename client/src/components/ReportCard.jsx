@@ -1,5 +1,8 @@
 import EmptyState from './EmptyState';
 import ValueBadge from './ValueBadge';
+import TimeInRange from './TimeInRange';
+import AnimatedNumber from './AnimatedNumber';
+import SlotIcon from './SlotIcon';
 import { formatRange } from '../utils/dates';
 import { slotLabel } from '../utils/slots';
 
@@ -8,7 +11,7 @@ function Stat({ label, value, unit }) {
     <div className="stat">
       <span className="stat-label">{label}</span>
       <span className="stat-value">
-        {value}
+        <AnimatedNumber value={value} />
         {unit && <small>{unit}</small>}
       </span>
     </div>
@@ -34,11 +37,14 @@ export default function ReportCard({ title, report, showReadings = false }) {
         <>
           <div className="hero-stat">
             <span className="hero-stat-value">
-              {stats.average.toFixed(1)}
-              <small>mg/dl</small>
+              <AnimatedNumber value={stats.average} decimals={1} />
             </span>
-            <span className="hero-stat-label">Average</span>
+            <span className="hero-stat-unit">mg/dl</span>
           </div>
+          <span className="hero-stat-label">Average</span>
+
+          {stats.ranges && <TimeInRange ranges={stats.ranges} />}
+
           <div className="stats-row">
             <Stat label="Highest" value={stats.highest} unit="mg/dl" />
             <Stat label="Lowest" value={stats.lowest} unit="mg/dl" />
@@ -49,7 +55,9 @@ export default function ReportCard({ title, report, showReadings = false }) {
             <ul className="report-readings">
               {readings.map((reading) => (
                 <li key={reading.id}>
-                  <span>{slotLabel(reading.slot)}</span>
+                  <span className="today-slot-top">
+                    <SlotIcon slot={reading.slot} /> {slotLabel(reading.slot)}
+                  </span>
                   <ValueBadge value={reading.value} />
                 </li>
               ))}
