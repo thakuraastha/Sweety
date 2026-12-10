@@ -1,4 +1,4 @@
-# Starts PostgreSQL, the API and the React app.
+# Starts PostgreSQL, Redis, the API, the reminder worker and the React app.
 #   docker compose up --build
 # App: http://localhost:8080   API: http://localhost:4000/api/health
 services:
@@ -19,20 +19,47 @@ services:
       timeout: 3s
       retries: 10
 
+  redis:
+    image: redis:7-alpine
+    ports:
+      - '${REDIS_PORT:-6379}:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
   server:
     build: ./server
-    environment:
+    environment: &server-env
       PORT: 4000
       DATABASE_URL: postgres://postgres:postgres@db:5432/sweety
+      REDIS_URL: redis://redis:6379
       JWT_SECRET: ${JWT_SECRET:-docker-dev-secret-change-me}
       JWT_EXPIRES_IN: 7d
       CLIENT_ORIGIN: http://localhost:8080
       APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Kolkata}
+      REMINDER_CRON: ${REMINDER_CRON:-0 20 * * *}
     ports:
       - '${API_PORT:-4000}:4000'
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # Runs the daily reminder job (BullMQ)
+  worker:
+    build: ./server
+    command: ['npm', 'run', 'worker']
+    environment: *server-env
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      server:
+        condition: service_started
 
   client:
     build: ./client
