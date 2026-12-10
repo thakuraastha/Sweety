@@ -1,19 +1,23 @@
 import { Link, NavLink } from 'react-router-dom';
 import { homePath, useAuth } from '../context/AuthContext';
+import BrandMark from './BrandMark';
+import ThemeToggle from './ThemeToggle';
 
 export default function Navbar() {
   const { user, role, isLoggedIn, logout } = useAuth();
+  // Doctors often sign up as "Dr. X", so show their full name
+  const displayName = role === 'doctor' ? user?.name : user?.name?.split(' ')[0];
 
   return (
     <header className="navbar">
       <div className="container navbar-inner">
         <Link to={isLoggedIn ? homePath(role) : '/login'} className="brand">
-          <span className="brand-drop" aria-hidden="true" />
+          <BrandMark />
           Sweety
         </Link>
 
         {isLoggedIn && (
-          <nav className="nav-links">
+          <nav className="nav-links" aria-label="Main">
             {role === 'doctor' ? (
               <NavLink to="/patients">Patients</NavLink>
             ) : (
@@ -25,16 +29,21 @@ export default function Navbar() {
                 <NavLink to="/doctors">My doctors</NavLink>
               </>
             )}
-            <span className="nav-user">
-              {/* Doctors often sign up as "Dr. X", so show their full name */}
-              Hi, {role === 'doctor' ? user?.name : user?.name?.split(' ')[0]}
-              {role === 'doctor' && <span className="role-tag">Doctor</span>}
-            </span>
-            <button type="button" className="btn btn-link" onClick={logout}>
-              Log out
-            </button>
           </nav>
         )}
+
+        <div className="nav-right">
+          <ThemeToggle />
+          {isLoggedIn && (
+            <div className="nav-user">
+              <span className="nav-name">Hi, {displayName}</span>
+              {role === 'doctor' && <span className="role-tag">Doctor</span>}
+              <button type="button" className="btn btn-link" onClick={logout}>
+                Log out
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );
