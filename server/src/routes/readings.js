@@ -43,6 +43,13 @@ router.get('/', async (req, res) => {
   res.json(result);
 });
 
+// GET /api/readings/days?page=1&limit=7 - readings grouped by day (logbook view)
+router.get('/days', async (req, res) => {
+  const page = parsePositiveInt(req.query.page, 1, 'page');
+  const limit = Math.min(parsePositiveInt(req.query.limit, 7, 'limit'), 31);
+  res.json(await readingService.listDays(req.userId, { page, limit }));
+});
+
 router.get('/:id', async (req, res) => {
   const reading = await readingService.getReading(req.userId, parseReadingId(req.params.id));
   res.json({ reading });

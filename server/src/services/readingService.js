@@ -71,6 +71,45 @@ async function listReadings(userId, { page, limit, from, to }) {
   };
 }
 
+// Readings grouped by day for the logbook view, paginated by day (newest first),
+// so a day is never split across two pages.
+async function listDays(userId, { page, limit }) {
+  const countResult = await pool.query(
+    'SELECT COUNT(DISTINCT reading_date)::int AS total FROM readings WHERE user_id = $1',
+    [userId]
+  );
+  const total = countResult.rows[0].total;
+
+  const daysResult = await pool.query(
+    `SELECT reading_date AS date FROM readings WHERE user_id = $1
+      GROUP BY reading_date ORDER BY reading_date DESC LIMIT $2 OFFSET $3`,
+    [userId, limit, (page - 1) * limit]
+  );
+  const dates = daysResult.rows.map((row) => row.date);
+
+  let readings = [];
+  if (dates.length > 0) {
+    const result = await pool.query(
+      `SELECT ${COLUMNS} FROM readings
+        WHERE user_id = $1 AND reading_date = ANY($2::date[])
+        ORDER BY reading_date DESC, ${SLOT_ORDER_SQL} ASC`,
+      [userId, dates]
+    );
+    readings = result.rows;
+  }
+
+  const data = dates.map((date) => {
+    const dayReadings = readings.filter((r) => r.date === date);
+    const sum = dayReadings.reduce((acc, r) => acc + r.value, 0);
+    return { date, readings: dayReadings, average: Math.round((sum / dayReadings.length) * 10) / 10 };
+  });
+
+  return {
+    data,
+    pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+  };
+}
+
 async function getReading(userId, id) {
   const { rows } = await pool.query(`SELECT ${COLUMNS} FROM readings WHERE id = $1 AND user_id = $2`, [
     id,
@@ -116,6 +155,7 @@ async function deleteReading(userId, id) {
 
 module.exports = {
   listReadings,
+  listDays,
   getReading,
   createReading,
   updateReading,
