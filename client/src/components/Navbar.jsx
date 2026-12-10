@@ -17,6 +17,7 @@ export default function Navbar() {
             <NavLink to="/" end>
               Readings
             </NavLink>
+            <NavLink to="/reports">Reports</NavLink>
             <span className="nav-user">Hi, {user?.name?.split(' ')[0]}</span>
             <button type="button" className="btn btn-link" onClick={logout}>
               Log out
