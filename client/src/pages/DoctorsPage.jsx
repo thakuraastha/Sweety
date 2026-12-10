@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import FormField from '../components/FormField';
 import EmptyState from '../components/EmptyState';
+import PageHeader from '../components/PageHeader';
+import Avatar from '../components/Avatar';
+import { UsersIcon } from '../components/Icons';
 import { api } from '../api/client';
 
 // Patient page: choose which doctors can see my reports.
@@ -65,14 +68,21 @@ export default function DoctorsPage() {
 
   return (
     <div className="page">
-      <div className="page-header">
-        <h1>My doctors</h1>
-        <p className="muted">Doctors you add here can view your reports. They cannot change your readings.</p>
-      </div>
+      <PageHeader
+        eyebrow="Care team"
+        title="My"
+        accent="doctors"
+        subtitle="Doctors you add here can view your reports. They cannot change your readings."
+      />
 
       <form className="card" onSubmit={handleSubmit} noValidate aria-label="Add a doctor">
-        <h2>Add a doctor</h2>
-        <p className="muted small">Your doctor needs a Sweety doctor account. Enter the email they signed up with.</p>
+        <header className="card-header">
+          <div>
+            <span className="eyebrow">Share access</span>
+            <h2>Add a doctor</h2>
+            <p className="muted small">Your doctor needs a Sweety doctor account. Enter the email they signed up with.</p>
+          </div>
+        </header>
         <div className="inline-form">
           <FormField id="doctor-email" label="Doctor's email" error={emailError}>
             <input
@@ -105,18 +115,26 @@ export default function DoctorsPage() {
       )}
 
       <section className="card">
-        <h2>Doctors with access</h2>
+        <header className="card-header">
+          <div>
+            <span className="eyebrow">Access</span>
+            <h2>Doctors with access</h2>
+          </div>
+        </header>
         {loading ? (
           <p className="muted">Loading…</p>
         ) : doctors.length === 0 ? (
-          <EmptyState title="You haven't shared your reports with a doctor yet." />
+          <EmptyState title="You haven't shared your reports with a doctor yet." icon={<UsersIcon width={24} height={24} />} />
         ) : (
           <ul className="people-list">
             {doctors.map((doctor) => (
               <li key={doctor.id}>
-                <div>
-                  <strong>{doctor.name}</strong>
-                  <span className="muted small">{doctor.email}</span>
+                <div className="person">
+                  <Avatar name={doctor.name} />
+                  <div className="person-text">
+                    <strong>{doctor.name}</strong>
+                    <span>{doctor.email}</span>
+                  </div>
                 </div>
                 <button type="button" className="btn btn-small btn-danger" onClick={() => handleRemove(doctor)}>
                   Remove

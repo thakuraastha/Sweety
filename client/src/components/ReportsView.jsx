@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import ReportCard from './ReportCard';
+import PageHeader from './PageHeader';
 import { todayString } from '../utils/dates';
 
 // The chart library is large, so it is only downloaded when a reports page opens.
@@ -8,7 +9,7 @@ const MonthChart = lazy(() => import('./MonthChart'));
 // Date picker + daily, month-to-date and monthly reports + chart.
 // `fetchReport(type, date)` loads one report, so the same view works for a
 // patient's own reports and for a doctor looking at a patient's reports.
-export default function ReportsView({ title, subtitle, fetchReport }) {
+export default function ReportsView({ eyebrow, title, accent, subtitle, fetchReport }) {
   const today = todayString();
   const [date, setDate] = useState(today);
   const [data, setData] = useState(null);
@@ -45,16 +46,12 @@ export default function ReportsView({ title, subtitle, fetchReport }) {
 
   return (
     <div className="page">
-      <div className="page-header page-header-row">
-        <div>
-          <h1>{title}</h1>
-          {subtitle && <p className="muted">{subtitle}</p>}
-        </div>
+      <PageHeader eyebrow={eyebrow} title={title} accent={accent} subtitle={subtitle}>
         <div className="field date-picker">
           <label htmlFor="report-date">Selected date</label>
           <input id="report-date" type="date" max={today} value={date} onChange={(e) => setDate(e.target.value)} />
         </div>
-      </div>
+      </PageHeader>
 
       {error && (
         <div className="alert alert-error" role="alert">

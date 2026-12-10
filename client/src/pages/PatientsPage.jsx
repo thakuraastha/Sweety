@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import EmptyState from '../components/EmptyState';
+import PageHeader from '../components/PageHeader';
+import Avatar from '../components/Avatar';
+import { ArrowRightIcon, UsersIcon } from '../components/Icons';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
 import { formatDate } from '../utils/dates';
@@ -22,10 +25,12 @@ export default function PatientsPage() {
 
   return (
     <div className="page">
-      <div className="page-header">
-        <h1>My patients</h1>
-        <p className="muted">Patients who have shared their glucose reports with you.</p>
-      </div>
+      <PageHeader
+        eyebrow="Doctor dashboard"
+        title="My"
+        accent="patients"
+        subtitle="Patients who have shared their glucose reports with you."
+      />
 
       {error && (
         <div className="alert alert-error" role="alert">
@@ -34,10 +39,16 @@ export default function PatientsPage() {
       )}
 
       <section className="card">
+        <header className="card-header">
+          <div>
+            <span className="eyebrow">Shared with you</span>
+            <h2>{patients.length === 1 ? '1 patient' : `${patients.length} patients`}</h2>
+          </div>
+        </header>
         {loading ? (
           <p className="muted">Loading patients…</p>
         ) : patients.length === 0 ? (
-          <EmptyState title="No patients yet.">
+          <EmptyState title="No patients yet." icon={<UsersIcon width={24} height={24} />}>
             Ask your patients to add you under “My doctors” using your email: <strong>{user?.email}</strong>
           </EmptyState>
         ) : (
@@ -55,13 +66,18 @@ export default function PatientsPage() {
                 {patients.map((patient) => (
                   <tr key={patient.id}>
                     <td>
-                      <strong>{patient.name}</strong>
+                      <div className="person">
+                        <Avatar name={patient.name} />
+                        <div className="person-text">
+                          <strong>{patient.name}</strong>
+                        </div>
+                      </div>
                     </td>
                     <td className="muted">{patient.email}</td>
                     <td>{patient.last_reading_date ? formatDate(patient.last_reading_date) : '—'}</td>
                     <td className="row-actions">
                       <Link to={`/patients/${patient.id}`} className="btn btn-small btn-secondary">
-                        View reports
+                        View reports <ArrowRightIcon />
                       </Link>
                     </td>
                   </tr>

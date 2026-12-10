@@ -55,7 +55,12 @@ export default function ReadingForm({ reading = null, onSubmit, onCancel, today 
 
   return (
     <form className="card reading-form" onSubmit={handleSubmit} noValidate aria-label={isEditing ? 'Edit reading' : 'Add reading'}>
-      <h2>{isEditing ? 'Edit reading' : 'Add a reading'}</h2>
+      <header className="card-header">
+        <div>
+          <span className="eyebrow">{isEditing ? 'Editing' : 'New entry'}</span>
+          <h2>{isEditing ? 'Edit reading' : 'Add a reading'}</h2>
+        </div>
+      </header>
 
       {formError && (
         <div className="alert alert-error" role="alert">
@@ -87,7 +92,15 @@ export default function ReadingForm({ reading = null, onSubmit, onCancel, today 
           </select>
         </FormField>
 
-        <FormField id="value" label="Value (mg/dl)" error={errors.value}>
+        <FormField
+          id="value"
+          label={
+            <>
+              Value <span className="unit">(mg/dl)</span>
+            </>
+          }
+          error={errors.value}
+        >
           <input
             id="value"
             name="value"

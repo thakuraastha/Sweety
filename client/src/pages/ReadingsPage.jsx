@@ -3,8 +3,11 @@ import ReadingForm from '../components/ReadingForm';
 import ReadingsTable from '../components/ReadingsTable';
 import Pagination from '../components/Pagination';
 import EmptyState from '../components/EmptyState';
+import PageHeader from '../components/PageHeader';
+import TodaySummary from '../components/TodaySummary';
+import { DropIcon } from '../components/Icons';
 import { api } from '../api/client';
-import { formatDate } from '../utils/dates';
+import { formatDate, todayString } from '../utils/dates';
 import { slotLabel } from '../utils/slots';
 
 const PAGE_SIZE = 10;
@@ -17,12 +20,18 @@ export default function ReadingsPage() {
   const [loadError, setLoadError] = useState('');
   const [editing, setEditing] = useState(null);
   const [message, setMessage] = useState('');
+  const [today, setToday] = useState({ date: todayString(), readings: [] });
 
   const loadReadings = useCallback(async () => {
     setLoading(true);
     setLoadError('');
     try {
-      const result = await api.listReadings({ page, limit: PAGE_SIZE });
+      const date = todayString();
+      const [result, daily] = await Promise.all([
+        api.listReadings({ page, limit: PAGE_SIZE }),
+        api.getReport('daily', date),
+      ]);
+      setToday({ date, readings: daily.readings });
       // If we deleted the last reading on the last page, step back a page.
       if (result.data.length === 0 && page > 1) {
         setPage(page - 1);
@@ -82,10 +91,14 @@ export default function ReadingsPage() {
 
   return (
     <div className="page">
-      <div className="page-header">
-        <h1>My readings</h1>
-        <p className="muted">Record up to 4 readings a day – one for each time slot.</p>
-      </div>
+      <PageHeader
+        eyebrow="Glucose log"
+        title="My"
+        accent="readings"
+        subtitle="Record up to 4 readings a day – one for each time slot."
+      />
+
+      <TodaySummary date={today.date} readings={today.readings} />
 
       <ReadingForm reading={editing} onSubmit={handleSave} onCancel={() => setEditing(null)} />
 
@@ -96,7 +109,12 @@ export default function ReadingsPage() {
       )}
 
       <section className="card">
-        <h2>History</h2>
+        <header className="card-header">
+          <div>
+            <span className="eyebrow">History</span>
+            <h2>All readings</h2>
+          </div>
+        </header>
         {loadError && (
           <div className="alert alert-error" role="alert">
             {loadError}
@@ -105,7 +123,7 @@ export default function ReadingsPage() {
         {loading && readings.length === 0 ? (
           <p className="muted">Loading readings…</p>
         ) : readings.length === 0 ? (
-          <EmptyState title="No readings yet.">Add your first reading using the form above.</EmptyState>
+          <EmptyState title="No readings yet." icon={<DropIcon width={24} height={24} />}>Add your first reading using the form above.</EmptyState>
         ) : (
           <>
             <ReadingsTable readings={readings} onEdit={handleEdit} onDelete={handleDelete} editingId={editing?.id} />

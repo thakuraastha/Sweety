@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import ReportsView from '../components/ReportsView';
 import EmptyState from '../components/EmptyState';
+import { ArrowLeftIcon } from '../components/Icons';
 import { api } from '../api/client';
 
 // Doctor page: one patient's reports (read only).
@@ -24,7 +25,7 @@ export default function PatientReportsPage() {
   return (
     <>
       <Link to="/patients" className="back-link">
-        ← All patients
+        <ArrowLeftIcon /> All patients
       </Link>
       {error ? (
         <section className="card">
@@ -33,7 +34,12 @@ export default function PatientReportsPage() {
       ) : !patient ? (
         <p className="muted">Loading…</p>
       ) : (
-        <ReportsView title={`${patient.name}'s reports`} subtitle={patient.email} fetchReport={fetchReport} />
+        <ReportsView
+          eyebrow="Patient reports"
+          title={patient.name}
+          subtitle={`${patient.email} · read-only view`}
+          fetchReport={fetchReport}
+        />
       )}
     </>
   );
