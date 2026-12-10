@@ -1,6 +1,6 @@
 const express = require('express');
 const authService = require('../services/authService');
-const requireAuth = require('../middleware/auth');
+const { requireAuth } = require('../middleware/auth');
 const { validateRegister, validateLogin } = require('../utils/authValidation');
 const assertValid = require('../utils/validate');
 

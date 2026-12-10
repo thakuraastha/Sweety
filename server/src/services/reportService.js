@@ -1,4 +1,5 @@
 const pool = require('../db/pool');
+const HttpError = require('../utils/httpError');
 const { getReportRanges } = require('../utils/dates');
 const { SLOT_ORDER_SQL, COLUMNS } = require('./readingService');
 
@@ -58,4 +59,18 @@ async function getTrend(userId, date) {
   return { range, readings: await getReadingsInRange(userId, range) };
 }
 
-module.exports = { getDailyReport, getMonthToDateReport, getMonthlyReport, getTrend };
+const REPORTS = {
+  daily: getDailyReport,
+  'month-to-date': getMonthToDateReport,
+  monthly: getMonthlyReport,
+  trend: getTrend,
+};
+
+// Used by both the patient's own report routes and the doctor's patient report routes.
+async function getReport(type, userId, date) {
+  const report = REPORTS[type];
+  if (!report) throw new HttpError(404, 'Report not found.');
+  return report(userId, date);
+}
+
+module.exports = { getReport, getDailyReport, getMonthToDateReport, getMonthlyReport, getTrend };

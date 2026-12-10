@@ -1,0 +1,29 @@
+// Doctor routes: view the patients assigned to me and their reports (read only).
+const express = require('express');
+const { requireAuth, requireRole } = require('../middleware/auth');
+const doctorService = require('../services/doctorService');
+const reportService = require('../services/reportService');
+const parseReportDate = require('../utils/reportDate');
+const parseId = require('../utils/parseId');
+
+const router = express.Router();
+router.use(requireAuth, requireRole('doctor'));
+
+router.get('/', async (req, res) => {
+  res.json({ patients: await doctorService.listPatients(req.userId) });
+});
+
+router.get('/:patientId', async (req, res) => {
+  const patientId = parseId(req.params.patientId, 'Patient not found.');
+  res.json({ patient: await doctorService.getAssignedPatient(req.userId, patientId) });
+});
+
+// GET /api/patients/:patientId/reports/daily | month-to-date | monthly | trend ?date=YYYY-MM-DD
+router.get('/:patientId/reports/:type', async (req, res) => {
+  const patientId = parseId(req.params.patientId, 'Patient not found.');
+  await doctorService.getAssignedPatient(req.userId, patientId);
+  const date = parseReportDate(req.query.date);
+  res.json(await reportService.getReport(req.params.type, patientId, date));
+});
+
+module.exports = router;

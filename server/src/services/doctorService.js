@@ -1,0 +1,72 @@
+const pool = require('../db/pool');
+const HttpError = require('../utils/httpError');
+
+// ----- Patient side: choose which doctors can see my reports -----
+
+async function listDoctors(patientId) {
+  const { rows } = await pool.query(
+    `SELECT u.id, u.name, u.email, dp.created_at AS assigned_at
+       FROM doctor_patients dp
+       JOIN users u ON u.id = dp.doctor_id
+      WHERE dp.patient_id = $1
+      ORDER BY u.name`,
+    [patientId]
+  );
+  return rows;
+}
+
+async function addDoctor(patientId, email) {
+  const { rows } = await pool.query(`SELECT id, name, email FROM users WHERE email = $1 AND role = 'doctor'`, [
+    email,
+  ]);
+  const doctor = rows[0];
+  if (!doctor) throw new HttpError(404, 'No doctor account found with this email.');
+
+  const result = await pool.query(
+    `INSERT INTO doctor_patients (doctor_id, patient_id) VALUES ($1, $2)
+     ON CONFLICT DO NOTHING RETURNING created_at`,
+    [doctor.id, patientId]
+  );
+  if (result.rowCount === 0) throw new HttpError(409, 'This doctor can already see your reports.');
+
+  return { ...doctor, assigned_at: result.rows[0].created_at };
+}
+
+async function removeDoctor(patientId, doctorId) {
+  const { rowCount } = await pool.query('DELETE FROM doctor_patients WHERE doctor_id = $1 AND patient_id = $2', [
+    doctorId,
+    patientId,
+  ]);
+  if (rowCount === 0) throw new HttpError(404, 'Doctor not found.');
+}
+
+// ----- Doctor side: patients assigned to me -----
+
+async function listPatients(doctorId) {
+  const { rows } = await pool.query(
+    `SELECT u.id, u.name, u.email, dp.created_at AS assigned_at,
+            (SELECT MAX(r.reading_date) FROM readings r WHERE r.user_id = u.id) AS last_reading_date
+       FROM doctor_patients dp
+       JOIN users u ON u.id = dp.patient_id
+      WHERE dp.doctor_id = $1
+      ORDER BY u.name`,
+    [doctorId]
+  );
+  return rows;
+}
+
+// Returns the patient if they are assigned to this doctor, otherwise a 404
+// (so a doctor can't find out which other patients exist).
+async function getAssignedPatient(doctorId, patientId) {
+  const { rows } = await pool.query(
+    `SELECT u.id, u.name, u.email
+       FROM doctor_patients dp
+       JOIN users u ON u.id = dp.patient_id
+      WHERE dp.doctor_id = $1 AND dp.patient_id = $2`,
+    [doctorId, patientId]
+  );
+  if (!rows[0]) throw new HttpError(404, 'Patient not found.');
+  return rows[0];
+}
+
+module.exports = { listDoctors, addDoctor, removeDoctor, listPatients, getAssignedPatient };

@@ -1,35 +1,15 @@
 const express = require('express');
-const requireAuth = require('../middleware/auth');
+const { requireAuth, requireRole } = require('../middleware/auth');
 const reportService = require('../services/reportService');
-const { isValidDateString, todayInTimeZone } = require('../utils/dates');
-const HttpError = require('../utils/httpError');
-const config = require('../config');
+const parseReportDate = require('../utils/reportDate');
 
 const router = express.Router();
-router.use(requireAuth);
+router.use(requireAuth, requireRole('patient'));
 
-// ?date=YYYY-MM-DD, defaults to today
-function selectedDate(req) {
-  const { date } = req.query;
-  if (date === undefined || date === '') return todayInTimeZone(config.timeZone);
-  if (!isValidDateString(date)) throw new HttpError(400, 'date must be a valid date (YYYY-MM-DD).');
-  return date;
-}
-
-router.get('/daily', async (req, res) => {
-  res.json(await reportService.getDailyReport(req.userId, selectedDate(req)));
-});
-
-router.get('/month-to-date', async (req, res) => {
-  res.json(await reportService.getMonthToDateReport(req.userId, selectedDate(req)));
-});
-
-router.get('/monthly', async (req, res) => {
-  res.json(await reportService.getMonthlyReport(req.userId, selectedDate(req)));
-});
-
-router.get('/trend', async (req, res) => {
-  res.json(await reportService.getTrend(req.userId, selectedDate(req)));
+// GET /api/reports/daily | month-to-date | monthly | trend ?date=YYYY-MM-DD
+router.get('/:type', async (req, res) => {
+  const date = parseReportDate(req.query.date);
+  res.json(await reportService.getReport(req.params.type, req.userId, date));
 });
 
 module.exports = router;

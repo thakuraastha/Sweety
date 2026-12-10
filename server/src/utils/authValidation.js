@@ -1,5 +1,6 @@
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 8;
+const ROLES = ['patient', 'doctor'];
 
 function clean(value) {
   return typeof value === 'string' ? value.trim() : '';
@@ -10,6 +11,8 @@ function validateRegister(body = {}) {
   const name = clean(body.name);
   const email = clean(body.email).toLowerCase();
   const password = typeof body.password === 'string' ? body.password : '';
+  // Role is optional and defaults to patient
+  const role = body.role === undefined || body.role === '' ? 'patient' : body.role;
 
   if (!name) errors.name = 'Please enter your name.';
   else if (name.length > 100) errors.name = 'Name must be 100 characters or fewer.';
@@ -22,7 +25,9 @@ function validateRegister(body = {}) {
     errors.password = `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
   }
 
-  return { errors, data: { name, email, password } };
+  if (!ROLES.includes(role)) errors.role = 'Please choose patient or doctor.';
+
+  return { errors, data: { name, email, password, role } };
 }
 
 function validateLogin(body = {}) {
@@ -36,4 +41,4 @@ function validateLogin(body = {}) {
   return { errors, data: { email, password } };
 }
 
-module.exports = { validateRegister, validateLogin, MIN_PASSWORD_LENGTH };
+module.exports = { validateRegister, validateLogin, MIN_PASSWORD_LENGTH, ROLES };

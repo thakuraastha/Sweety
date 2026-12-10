@@ -1,14 +1,16 @@
 const express = require('express');
-const requireAuth = require('../middleware/auth');
+const { requireAuth, requireRole } = require('../middleware/auth');
 const readingService = require('../services/readingService');
 const { validateReading } = require('../utils/readingValidation');
 const { isValidDateString, todayInTimeZone } = require('../utils/dates');
 const assertValid = require('../utils/validate');
+const parseId = require('../utils/parseId');
 const HttpError = require('../utils/httpError');
 const config = require('../config');
 
 const router = express.Router();
-router.use(requireAuth);
+// Only patients record readings
+router.use(requireAuth, requireRole('patient'));
 
 const DEFAULT_LIMIT = 20;
 const MAX_LIMIT = 100;
@@ -20,10 +22,8 @@ function parsePositiveInt(raw, fallback, name) {
   return n;
 }
 
-function parseId(raw) {
-  const id = Number(raw);
-  if (!Number.isInteger(id) || id < 1) throw new HttpError(404, 'Reading not found.');
-  return id;
+function parseReadingId(raw) {
+  return parseId(raw, 'Reading not found.');
 }
 
 function parseOptionalDate(raw, name) {
@@ -44,7 +44,7 @@ router.get('/', async (req, res) => {
 });
 
 router.get('/:id', async (req, res) => {
-  const reading = await readingService.getReading(req.userId, parseId(req.params.id));
+  const reading = await readingService.getReading(req.userId, parseReadingId(req.params.id));
   res.json({ reading });
 });
 
@@ -56,7 +56,7 @@ router.post('/', async (req, res) => {
 });
 
 router.put('/:id', async (req, res) => {
-  const id = parseId(req.params.id);
+  const id = parseReadingId(req.params.id);
   const { errors, data } = validateReading(req.body, todayInTimeZone(config.timeZone));
   assertValid(errors);
   const reading = await readingService.updateReading(req.userId, id, data);
@@ -64,7 +64,7 @@ router.put('/:id', async (req, res) => {
 });
 
 router.delete('/:id', async (req, res) => {
-  await readingService.deleteReading(req.userId, parseId(req.params.id));
+  await readingService.deleteReading(req.userId, parseReadingId(req.params.id));
   res.status(204).end();
 });
 
