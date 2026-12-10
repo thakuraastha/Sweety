@@ -8,6 +8,7 @@ const readingRoutes = require('./routes/readings');
 const reportRoutes = require('./routes/reports');
 const doctorRoutes = require('./routes/doctors');
 const patientRoutes = require('./routes/patients');
+const reminderRoutes = require('./routes/reminders');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 
 const app = express();
@@ -24,6 +25,7 @@ app.use('/api/readings', readingRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/doctors', doctorRoutes);
 app.use('/api/patients', patientRoutes);
+app.use('/api/reminders', reminderRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

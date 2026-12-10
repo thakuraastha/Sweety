@@ -38,3 +38,16 @@ CREATE TABLE IF NOT EXISTS doctor_patients (
 );
 
 CREATE INDEX IF NOT EXISTS idx_doctor_patients_patient ON doctor_patients (patient_id);
+
+-- Written by the daily reminder job (BullMQ worker) for patients with fewer than 4 readings that day.
+-- One row per patient per day, so running the job twice doesn't create duplicates.
+CREATE TABLE IF NOT EXISTS reminder_logs (
+  id             SERIAL PRIMARY KEY,
+  user_id        INTEGER     NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reminder_date  DATE        NOT NULL,
+  readings_count INTEGER     NOT NULL,
+  missing_slots  TEXT[]      NOT NULL,
+  message        TEXT        NOT NULL,
+  created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT reminder_logs_user_date_unique UNIQUE (user_id, reminder_date)
+);

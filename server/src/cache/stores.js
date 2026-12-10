@@ -13,6 +13,15 @@ class RedisStore {
     this.client.on('error', () => {}); // errors are handled where commands are called
   }
 
+  // Resolves once connected. Requests made before that simply skip the cache.
+  waitUntilReady() {
+    if (this.client.status === 'ready') return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      this.client.once('ready', resolve);
+      this.client.once('end', () => reject(new Error('Redis connection closed')));
+    });
+  }
+
   async get(key) {
     const raw = await this.client.get(key);
     return raw === null ? null : JSON.parse(raw);
