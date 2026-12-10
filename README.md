@@ -38,6 +38,15 @@ Sweety is a small web app where a diabetes patient can record up to 4 blood gluc
 - Line chart of the month's readings (one line per slot)
 - `docker-compose.yml` that starts PostgreSQL, the API and the client
 - Frontend tests for the reading form with React Testing Library
+- **Doctor role** – see below
+
+### Doctor role
+
+- At sign up you choose **Patient** or **Doctor**.
+- A patient opens **My doctors** and adds a doctor by the email the doctor signed up with. They can remove the doctor at any time.
+- A doctor sees a **My patients** list (patients who added them) and can open each patient's daily, month-to-date and monthly reports and chart.
+- Doctors have **read-only** access: they cannot add, edit or delete readings, and they get a 404 for any patient who has not shared with them.
+- Patients cannot open doctor pages and doctors cannot open patient pages – this is checked on the server (403), and the client redirects each role to its own home page.
 
 ## Project structure
 
@@ -47,7 +56,7 @@ Sweety/
 │   ├── src/
 │   │   ├── db/             schema.sql, migrate.js, seed.js, pool.js
 │   │   ├── middleware/     auth (JWT) and error handling
-│   │   ├── routes/         auth, readings, reports
+│   │   ├── routes/         auth, readings, reports, doctors (patient side), patients (doctor side)
 │   │   ├── services/       database queries and business rules
 │   │   └── utils/          validation, date helpers, slots
 │   └── tests/              Jest + Supertest tests
@@ -56,7 +65,7 @@ Sweety/
 │       ├── api/            fetch wrapper for the API
 │       ├── components/     ReadingForm, ReadingsTable, ReportCard, MonthChart, ...
 │       ├── context/        AuthContext (logged-in user)
-│       ├── pages/          Login, Register, Readings, Reports
+│       ├── pages/          Login, Register, Readings, Reports, My doctors, Patients, Patient reports
 │       └── utils/          slots, dates, client-side validation
 ├── docker/                 Postgres init script (creates the test database)
 ├── docs/screenshots/
@@ -113,19 +122,22 @@ cp .env.example .env
 | `CLIENT_ORIGIN` | Frontend URL allowed by CORS |
 | `APP_TIMEZONE` | Time zone used to decide what "today" is (e.g. `Asia/Kolkata`) |
 
-Create the tables and add the demo user:
+Create the tables and add the demo accounts:
 
 ```bash
 npm run db:migrate
 npm run db:seed
 ```
 
-The seed script creates a demo account with readings for the previous month and the current month:
+The seed script creates two patients with readings for the previous month and the current month, and a doctor who can see both of them:
 
-- **Email:** `demo@sweety.app`
-- **Password:** `Demo@1234`
+| Role | Email | Password |
+| --- | --- | --- |
+| Patient | `demo@sweety.app` | `Demo@1234` |
+| Patient | `ravi@sweety.app` | `Demo@1234` |
+| Doctor | `doctor@sweety.app` | `Doctor@1234` |
 
-Running the seed again resets the demo user's data.
+Running the seed again resets the demo accounts' data. `npm run db:migrate` is safe to run again too – it also upgrades a database created before the doctor role was added.
 
 ### 3. Run the server
 
@@ -162,8 +174,8 @@ cd server && npm test   # needs TEST_DATABASE_URL; tables are created automatica
 cd client && npm test
 ```
 
-- Server: 57 tests – validation rules, report date ranges, auth, readings CRUD, ownership checks and report numbers.
-- Client: 12 tests – the reading form (required fields, range, decimals, future date, server errors, edit mode), date formatting and chart data.
+- Server: 69 tests – validation rules, report date ranges, auth, readings CRUD, ownership checks, report numbers, and doctor access (sharing, removing access, unassigned patients, role checks).
+- Client: 17 tests – the reading form (required fields, range, decimals, future date, server errors, edit mode), role-based routing, choosing a role at sign up, date formatting and chart data.
 
 ### Run everything with Docker
 
@@ -179,11 +191,12 @@ If a port is already in use you can change it, e.g. `DB_PORT=5433 API_PORT=4001 
 
 ## API
 
-All `/api/readings` and `/api/reports` routes need an `Authorization: Bearer <token>` header.
+All routes except register and login need an `Authorization: Bearer <token>` header.
+`/api/readings`, `/api/reports` and `/api/doctors` are for patients; `/api/patients` is for doctors.
 
 | Method | Route | Description |
 | --- | --- | --- |
-| POST | `/api/auth/register` | `{ name, email, password }` → `{ user, token }` |
+| POST | `/api/auth/register` | `{ name, email, password, role }` → `{ user, token }` (role: `patient` (default) or `doctor`) |
 | POST | `/api/auth/login` | `{ email, password }` → `{ user, token }` |
 | GET | `/api/auth/me` | The logged-in user |
 | GET | `/api/readings?page=1&limit=20&from=&to=` | List readings (newest first) with pagination |
@@ -195,10 +208,16 @@ All `/api/readings` and `/api/reports` routes need an `Authorization: Bearer <to
 | GET | `/api/reports/month-to-date?date=` | Stats from the 1st of the month to the date |
 | GET | `/api/reports/monthly?date=` | Stats for the whole previous month |
 | GET | `/api/reports/trend?date=` | Month-to-date readings, used by the chart |
+| GET | `/api/doctors` | Patient: doctors who can see my reports |
+| POST | `/api/doctors` | Patient: `{ email }` – share my reports with this doctor |
+| DELETE | `/api/doctors/:doctorId` | Patient: stop sharing with this doctor |
+| GET | `/api/patients` | Doctor: patients who shared with me (with last reading date) |
+| GET | `/api/patients/:patientId` | Doctor: one assigned patient |
+| GET | `/api/patients/:patientId/reports/:type?date=` | Doctor: a patient's report (`daily`, `month-to-date`, `monthly`, `trend`) |
 
 Slot values: `morning_fasting`, `after_breakfast`, `after_lunch`, `after_dinner`.
 
-Errors are returned as `{ "error": "message", "errors": { "field": "message" } }` with status 400 (validation), 401 (not logged in), 404 (not found / not yours) or 409 (duplicate slot, 4 per day, email taken).
+Errors are returned as `{ "error": "message", "errors": { "field": "message" } }` with status 400 (validation), 401 (not logged in), 403 (wrong role), 404 (not found / not yours) or 409 (duplicate slot, 4 per day, email taken, doctor already added).
 
 Example report response:
 
@@ -217,7 +236,9 @@ Example report response:
 | Log in ![Login](docs/screenshots/01-login.png) | Readings ![Readings](docs/screenshots/02-readings.png) |
 | Value out of range ![Range error](docs/screenshots/03-validation-range.png) | Duplicate slot ![Duplicate slot](docs/screenshots/04-validation-duplicate.png) |
 | Reports and chart ![Reports](docs/screenshots/05-reports.png) | Empty state ![Empty state](docs/screenshots/06-empty-state.png) |
-| Mobile ![Mobile](docs/screenshots/07-mobile-reports.png) | |
+| Mobile ![Mobile](docs/screenshots/07-mobile-reports.png) | Choosing a role at sign up ![Sign up](docs/screenshots/08-signup-role.png) |
+| Patient: My doctors ![My doctors](docs/screenshots/09-my-doctors.png) | Doctor: My patients ![Patients](docs/screenshots/10-doctor-patients.png) |
+| Doctor: a patient's reports ![Patient reports](docs/screenshots/11-doctor-patient-reports.png) | |
 
 ## Notes
 
@@ -232,6 +253,8 @@ Example report response:
 - **Ownership:** asking for, editing or deleting another user's reading returns 404, so the API does not reveal that the reading exists.
 - **Accounts:** emails are stored in lowercase so `Asha@x.com` and `asha@x.com` are the same account. Passwords must be at least 8 characters. Login errors don't say whether the email or the password was wrong.
 - I used `bcryptjs`, a pure JavaScript version of bcrypt. It produces the same bcrypt hashes but doesn't need native build tools, which makes installing easier on any machine.
+- **Doctor access is given by the patient.** The patient adds the doctor by email, rather than a doctor adding patients, so nobody can see a patient's data without the patient's consent. The doctor must already have a doctor account. A patient can share with several doctors and a doctor can have many patients.
+- **Doctors are read-only** and can only see reports (not edit readings). The role is chosen at sign up and can't be changed later. The role is stored in the login token, so if a user's role were changed in the database they would need to log in again.
 - The green / amber / red colours (below 70, above 180) and the dashed chart lines are only visual hints, not medical advice.
 
 ### What I'd improve with more time
@@ -241,6 +264,7 @@ Example report response:
 - Let each user set their own time zone instead of one server-wide setting.
 - Share one validation schema (e.g. with zod) between the client and the server.
 - Filters on the readings list (by date range or slot) and CSV export for doctors.
+- Doctor role: invitations by email (so a patient can invite a doctor who isn't signed up yet), notes from the doctor on a report, and an admin who verifies doctor accounts.
 - End-to-end tests with Playwright and a GitHub Actions workflow to run all tests on every push.
-- The remaining bonus tasks: Redis caching for reports, a BullMQ reminder job and a doctor role.
+- The remaining bonus tasks: Redis caching for reports and a BullMQ reminder job.
 - Show readings as cards on small screens instead of a table.
