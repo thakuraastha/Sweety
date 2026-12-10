@@ -12,8 +12,11 @@ import PatientReportsPage from './pages/PatientReportsPage';
 export default function App() {
   return (
     <>
+      <a href="#main" className="skip-link">
+        Skip to content
+      </a>
       <Navbar />
-      <main className="container">
+      <main id="main" className="container">
         <Routes>
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />

@@ -56,6 +56,8 @@ export const api = {
   login: (body) => request('/auth/login', { method: 'POST', body }),
 
   listReadings: ({ page = 1, limit = 10 } = {}) => request(`/readings?page=${page}&limit=${limit}`),
+  // Readings grouped by day (logbook), paginated by day
+  listDays: ({ page = 1, limit = 7 } = {}) => request(`/readings/days?page=${page}&limit=${limit}`),
   createReading: (reading) => request('/readings', { method: 'POST', body: reading }),
   updateReading: (id, reading) => request(`/readings/${id}`, { method: 'PUT', body: reading }),
   deleteReading: (id) => request(`/readings/${id}`, { method: 'DELETE' }),

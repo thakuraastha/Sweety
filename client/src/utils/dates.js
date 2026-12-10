@@ -26,3 +26,26 @@ export function formatRange(from, to) {
   if (from.slice(0, 4) === to.slice(0, 4)) return `${formatShortDate(from)} – ${formatDate(to)}`;
   return `${formatDate(from)} – ${formatDate(to)}`;
 }
+
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+// '2026-10-15' -> 'Thursday'
+export function weekday(dateString) {
+  const [year, month, day] = dateString.split('-').map(Number);
+  return WEEKDAYS[new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
+}
+
+// addDays('2026-10-15', 1) -> '2026-10-16'
+export function addDays(dateString, days) {
+  const [year, month, day] = dateString.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day + days));
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`;
+}
+
+// 'Good morning' / 'Good afternoon' / 'Good evening'
+export function greeting(now = new Date()) {
+  const hour = now.getHours();
+  if (hour < 12) return 'Good morning';
+  if (hour < 17) return 'Good afternoon';
+  return 'Good evening';
+}

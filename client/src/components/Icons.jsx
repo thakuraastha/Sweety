@@ -69,3 +69,76 @@ export function ArrowLeftIcon(props) {
     </svg>
   );
 }
+
+export function SunriseIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M12 3v4M5.2 9.2l1.4 1.4M18.8 9.2l-1.4 1.4M3 17h18M7 17a5 5 0 0 1 10 0M8 21h8" />
+    </svg>
+  );
+}
+
+export function CoffeeIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M4 9h13v5a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9zM17 10h1.5a2.5 2.5 0 0 1 0 5H17M8 3v3M12 3v3" />
+    </svg>
+  );
+}
+
+export function PlateIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <circle cx="12" cy="12" r="8.5" />
+      <circle cx="12" cy="12" r="4.5" />
+    </svg>
+  );
+}
+
+export function PlusIcon(props) {
+  return (
+    <svg {...base} width={16} height={16} {...props}>
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  );
+}
+
+export function ChevronLeftIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M15 6l-6 6 6 6" />
+    </svg>
+  );
+}
+
+export function ChevronRightIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M9 6l6 6-6 6" />
+    </svg>
+  );
+}
+
+export function TrendDownIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M3 7l6 6 4-4 8 8M21 11v6h-6" />
+    </svg>
+  );
+}
+
+export function TrendUpIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M3 17l6-6 4 4 8-8M21 13V7h-6" />
+    </svg>
+  );
+}
+
+export function SparkleIcon(props) {
+  return (
+    <svg {...base} {...props}>
+      <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z" />
+    </svg>
+  );
+}

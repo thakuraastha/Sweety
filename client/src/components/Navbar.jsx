@@ -9,40 +9,42 @@ export default function Navbar() {
   const displayName = role === 'doctor' ? user?.name : user?.name?.split(' ')[0];
 
   return (
-    <header className="navbar">
-      <div className="container navbar-inner">
-        <Link to={isLoggedIn ? homePath(role) : '/login'} className="brand">
-          <BrandMark />
-          Sweety
-        </Link>
+    <header className="navbar-wrap">
+      <div className="container">
+        <div className="navbar">
+          <Link to={isLoggedIn ? homePath(role) : '/login'} className="brand">
+            <BrandMark />
+            Sweety
+          </Link>
 
-        {isLoggedIn && (
-          <nav className="nav-links" aria-label="Main">
-            {role === 'doctor' ? (
-              <NavLink to="/patients">Patients</NavLink>
-            ) : (
-              <>
-                <NavLink to="/" end>
-                  Readings
-                </NavLink>
-                <NavLink to="/reports">Reports</NavLink>
-                <NavLink to="/doctors">My doctors</NavLink>
-              </>
-            )}
-          </nav>
-        )}
-
-        <div className="nav-right">
-          <ThemeToggle />
           {isLoggedIn && (
-            <div className="nav-user">
-              <span className="nav-name">Hi, {displayName}</span>
-              {role === 'doctor' && <span className="role-tag">Doctor</span>}
-              <button type="button" className="btn btn-link" onClick={logout}>
-                Log out
-              </button>
-            </div>
+            <nav className="nav-links" aria-label="Main">
+              {role === 'doctor' ? (
+                <NavLink to="/patients">Patients</NavLink>
+              ) : (
+                <>
+                  <NavLink to="/" end>
+                    Readings
+                  </NavLink>
+                  <NavLink to="/reports">Reports</NavLink>
+                  <NavLink to="/doctors">My doctors</NavLink>
+                </>
+              )}
+            </nav>
           )}
+
+          <div className="nav-right">
+            <ThemeToggle />
+            {isLoggedIn && (
+              <div className="nav-user">
+                <span className="nav-name">{displayName}</span>
+                {role === 'doctor' && <span className="role-tag">Doctor</span>}
+                <button type="button" className="btn btn-link" onClick={logout}>
+                  Log out
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </header>
