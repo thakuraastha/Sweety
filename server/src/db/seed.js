@@ -1,12 +1,14 @@
 // Creates demo accounts:
 //   - two patients with sample readings for the previous month and this month (up to today)
 //   - a doctor who can view both patients' reports
+//   - a week of reminder log entries (what the daily reminder job would have written)
 // Safe to run more than once: the demo accounts are deleted and re-created each time.
 const bcrypt = require('bcryptjs');
 const pool = require('./pool');
 const migrate = require('./migrate');
 const config = require('../config');
-const { todayInTimeZone, toDateString } = require('../utils/dates');
+const { todayInTimeZone, toDateString, addDays } = require('../utils/dates');
+const { logDailyReminders } = require('../services/reminderService');
 const { SLOTS } = require('../utils/slots');
 
 const DEMO_PATIENTS = [
@@ -97,6 +99,13 @@ async function seed() {
 
     await client.query('COMMIT');
     console.log(`Doctor  ${DEMO_DOCTOR.email} (password: ${DEMO_DOCTOR.password}) - can view both patients`);
+
+    // Reminder history for the past week, as if the daily reminder job had been running
+    let reminders = 0;
+    for (let daysAgo = 7; daysAgo >= 1; daysAgo -= 1) {
+      reminders += (await logDailyReminders(addDays(today, -daysAgo))).reminded;
+    }
+    console.log(`Reminder log: ${reminders} entries for the past 7 days`);
   } catch (err) {
     await client.query('ROLLBACK');
     throw err;
