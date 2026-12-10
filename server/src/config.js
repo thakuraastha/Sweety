@@ -17,6 +17,30 @@ const config = {
   reportCacheTtlSeconds: Number(process.env.REPORT_CACHE_TTL_SECONDS) || 3600,
   // When the daily reminder job runs (cron pattern, in APP_TIMEZONE). Default: every day at 20:00.
   reminderCron: process.env.REMINDER_CRON || '0 20 * * *',
+
+  // Public URL of the web app, used for links in emails
+  appUrl: process.env.APP_URL || 'http://localhost:5173',
+
+  // Email for doctor alerts. Without SMTP_HOST, emails are logged instead of sent.
+  smtp: {
+    host: process.env.SMTP_HOST || '',
+    port: Number(process.env.SMTP_PORT) || 587,
+    secure: process.env.SMTP_SECURE === 'true',
+    user: process.env.SMTP_USER || '',
+    pass: process.env.SMTP_PASS || '',
+    from: process.env.SMTP_FROM || 'Sweety <no-reply@sweety.local>',
+  },
+
+  // AI assistant: any OpenAI-compatible API (OpenAI, Groq, Together, local Ollama...).
+  // Without LLM_MODEL the assistant still works, answering with the matching knowledge-base passages.
+  llm: {
+    baseUrl: (process.env.LLM_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, ''),
+    apiKey: process.env.LLM_API_KEY || '',
+    model: process.env.LLM_MODEL || '',
+    embeddingModel: process.env.EMBEDDING_MODEL || '',
+    timeoutMs: Number(process.env.LLM_TIMEOUT_MS) || 30000,
+  },
+  emergencyNumber: process.env.EMERGENCY_NUMBER || '112',
 };
 
 if (!config.databaseUrl) {

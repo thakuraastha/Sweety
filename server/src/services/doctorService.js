@@ -50,7 +50,11 @@ async function listPatients(doctorId) {
   const since = addDays(todayInTimeZone(config.timeZone), -29);
   const { rows } = await pool.query(
     `SELECT u.id, u.name, u.email, dp.created_at AS assigned_at,
-            s.last_reading_date, s.recent_count, s.recent_average, s.recent_in_range
+            s.last_reading_date, s.recent_count, s.recent_average, s.recent_in_range,
+            (SELECT COUNT(*)::int FROM alerts al
+              WHERE al.patient_id = u.id
+                AND NOT EXISTS (SELECT 1 FROM alert_reads ar WHERE ar.alert_id = al.id AND ar.doctor_id = $1)
+            ) AS unread_alerts
        FROM doctor_patients dp
        JOIN users u ON u.id = dp.patient_id
        LEFT JOIN LATERAL (

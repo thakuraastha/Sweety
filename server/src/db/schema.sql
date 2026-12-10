@@ -51,3 +51,42 @@ CREATE TABLE IF NOT EXISTS reminder_logs (
   created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   CONSTRAINT reminder_logs_user_date_unique UNIQUE (user_id, reminder_date)
 );
+
+-- Alerts raised when a patient logs a risky reading (or a risky pattern).
+-- dedupe_key makes sure the same problem is only raised once.
+CREATE TABLE IF NOT EXISTS alerts (
+  id           SERIAL PRIMARY KEY,
+  patient_id   INTEGER     NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reading_id   INTEGER     REFERENCES readings(id) ON DELETE SET NULL,
+  type         VARCHAR(30) NOT NULL,
+  severity     VARCHAR(10) NOT NULL CHECK (severity IN ('warning', 'urgent')),
+  title        TEXT        NOT NULL,
+  message      TEXT        NOT NULL,
+  value        INTEGER,
+  reading_date DATE        NOT NULL,
+  slot         VARCHAR(20),
+  dedupe_key   TEXT        NOT NULL UNIQUE,
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_alerts_patient ON alerts (patient_id, created_at DESC);
+
+-- Which doctor has seen which alert
+CREATE TABLE IF NOT EXISTS alert_reads (
+  alert_id  INTEGER     NOT NULL REFERENCES alerts(id) ON DELETE CASCADE,
+  doctor_id INTEGER     NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  read_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (alert_id, doctor_id)
+);
+
+-- Email notifications sent to doctors about alerts
+CREATE TABLE IF NOT EXISTS alert_notifications (
+  id         SERIAL PRIMARY KEY,
+  alert_id   INTEGER     NOT NULL REFERENCES alerts(id) ON DELETE CASCADE,
+  doctor_id  INTEGER     NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  channel    VARCHAR(10) NOT NULL DEFAULT 'email',
+  status     VARCHAR(10) NOT NULL CHECK (status IN ('sent', 'logged', 'failed')),
+  error      TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  CONSTRAINT alert_notifications_unique UNIQUE (alert_id, doctor_id, channel)
+);

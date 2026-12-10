@@ -2,6 +2,7 @@
 const config = require('./config');
 const pool = require('./db/pool');
 const { createConnection, createQueue, createWorker, scheduleDailyReminders } = require('./jobs/reminderQueue');
+const { createNotificationWorker } = require('./jobs/notificationQueue');
 
 async function main() {
   if (!config.redisUrl) {
@@ -15,6 +16,12 @@ async function main() {
   await scheduleDailyReminders(queue);
 
   const worker = createWorker(workerConnection);
+  const notificationConnection = createConnection(config.redisUrl);
+  const notificationWorker = createNotificationWorker(notificationConnection);
+  notificationWorker.on('completed', (job, result) => {
+    console.log(`[worker] alert email ${job.data.alertId} -> doctor ${job.data.doctorId}: ${result.status}`);
+  });
+  notificationWorker.on('failed', (job, err) => console.error(`[worker] alert email failed: ${err.message}`));
   worker.on('completed', (job, result) => {
     console.log(`[worker] job ${job.id} done: ${result.reminded} reminder(s) logged for ${result.date}`);
   });
@@ -22,13 +29,14 @@ async function main() {
     console.error(`[worker] job ${job?.id} failed: ${err.message}`);
   });
 
-  console.log(`Reminder worker started. Daily job: "${config.reminderCron}" (${config.timeZone}).`);
+  console.log(`Worker started. Daily reminders: "${config.reminderCron}" (${config.timeZone}). Doctor alert emails: on.`);
 
   const shutdown = async () => {
     console.log('Stopping worker…');
     await worker.close();
+    await notificationWorker.close();
     await queue.close();
-    await Promise.all([queueConnection.quit(), workerConnection.quit()]);
+    await Promise.all([queueConnection.quit(), workerConnection.quit(), notificationConnection.quit()]);
     await pool.end();
     process.exit(0);
   };

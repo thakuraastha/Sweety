@@ -1,6 +1,7 @@
 const express = require('express');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const readingService = require('../services/readingService');
+const alertService = require('../services/alertService');
 const { validateReading } = require('../utils/readingValidation');
 const { isValidDateString, todayInTimeZone } = require('../utils/dates');
 const assertValid = require('../utils/validate');
@@ -32,6 +33,17 @@ function parseOptionalDate(raw, name) {
   return raw;
 }
 
+// Raises alerts (and notifies doctors) for a risky reading. A problem here must never
+// stop the reading from being saved, so errors are logged and an empty result is returned.
+async function checkForAlerts(userId, reading) {
+  try {
+    return await alertService.evaluateReading(userId, reading);
+  } catch (err) {
+    if (process.env.NODE_ENV !== 'test') console.error('Alert check failed:', err.message);
+    return { alerts: [], doctorsNotified: 0 };
+  }
+}
+
 // GET /api/readings?page=1&limit=20&from=2026-10-01&to=2026-10-31
 router.get('/', async (req, res) => {
   const page = parsePositiveInt(req.query.page, 1, 'page');
@@ -59,7 +71,7 @@ router.post('/', async (req, res) => {
   const { errors, data } = validateReading(req.body, todayInTimeZone(config.timeZone));
   assertValid(errors);
   const reading = await readingService.createReading(req.userId, data);
-  res.status(201).json({ reading });
+  res.status(201).json({ reading, ...(await checkForAlerts(req.userId, reading)) });
 });
 
 router.put('/:id', async (req, res) => {
@@ -67,7 +79,7 @@ router.put('/:id', async (req, res) => {
   const { errors, data } = validateReading(req.body, todayInTimeZone(config.timeZone));
   assertValid(errors);
   const reading = await readingService.updateReading(req.userId, id, data);
-  res.json({ reading });
+  res.json({ reading, ...(await checkForAlerts(req.userId, reading)) });
 });
 
 router.delete('/:id', async (req, res) => {
