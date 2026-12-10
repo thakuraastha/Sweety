@@ -112,6 +112,35 @@ describe('GET /api/readings', () => {
   });
 });
 
+describe('GET /api/readings/days', () => {
+  test('groups readings by day, newest day first, and paginates by day', async () => {
+    const { auth } = await createUser();
+    await addReading(auth, { date: '2026-10-13', slot: 'after_lunch', value: 150 });
+    await addReading(auth, { date: '2026-10-14', slot: 'after_dinner', value: 160 });
+    await addReading(auth, { date: '2026-10-15', slot: 'after_lunch', value: 141 });
+    await addReading(auth, { date: '2026-10-15', slot: 'morning_fasting', value: 100 });
+
+    const res = await request(app).get('/api/readings/days?limit=2').set('Authorization', auth);
+
+    expect(res.status).toBe(200);
+    expect(res.body.pagination).toEqual({ page: 1, limit: 2, total: 3, totalPages: 2 });
+    expect(res.body.data.map((d) => d.date)).toEqual(['2026-10-15', '2026-10-14']);
+    // Both readings of the 15th are on the same page, in slot order
+    expect(res.body.data[0].readings.map((r) => r.slot)).toEqual(['morning_fasting', 'after_lunch']);
+    expect(res.body.data[0].average).toBe(120.5);
+
+    const page2 = await request(app).get('/api/readings/days?limit=2&page=2').set('Authorization', auth);
+    expect(page2.body.data.map((d) => d.date)).toEqual(['2026-10-13']);
+  });
+
+  test('returns an empty list for a new user', async () => {
+    const { auth } = await createUser();
+    const res = await request(app).get('/api/readings/days').set('Authorization', auth);
+    expect(res.body.data).toEqual([]);
+    expect(res.body.pagination.total).toBe(0);
+  });
+});
+
 describe('PUT and DELETE /api/readings/:id', () => {
   test('edits a reading', async () => {
     const { auth } = await createUser();

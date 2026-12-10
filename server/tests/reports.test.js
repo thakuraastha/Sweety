@@ -32,7 +32,13 @@ describe('reports', () => {
     expect(res.status).toBe(200);
     expect(res.body.range).toEqual({ from: '2026-10-15', to: '2026-10-15' });
     // (150 + 101 + 180) / 3 = 143.666... -> 143.7
-    expect(res.body.stats).toEqual({ count: 3, highest: 180, lowest: 101, average: 143.7 });
+    expect(res.body.stats).toEqual({
+      count: 3,
+      highest: 180,
+      lowest: 101,
+      average: 143.7,
+      ranges: { low: 0, inRange: 3, high: 0 },
+    });
     expect(res.body.readings.map((r) => r.slot)).toEqual(['morning_fasting', 'after_lunch', 'after_dinner']);
   });
 
@@ -41,20 +47,39 @@ describe('reports', () => {
 
     expect(res.body.range).toEqual({ from: '2026-10-01', to: '2026-10-15' });
     // (100 + 150 + 101 + 180) / 4 = 132.75 -> 132.8
-    expect(res.body.stats).toEqual({ count: 4, highest: 180, lowest: 100, average: 132.8 });
+    expect(res.body.stats).toEqual({
+      count: 4,
+      highest: 180,
+      lowest: 100,
+      average: 132.8,
+      ranges: { low: 0, inRange: 4, high: 0 },
+    });
   });
 
   test('monthly report: the whole previous month', async () => {
     const res = await getReport(auth, 'monthly', '2026-10-15');
 
     expect(res.body.range).toEqual({ from: '2026-09-01', to: '2026-09-30' });
-    expect(res.body.stats).toEqual({ count: 2, highest: 210, lowest: 90, average: 150 });
+    // 210 is above 180, so it counts as high
+    expect(res.body.stats).toEqual({
+      count: 2,
+      highest: 210,
+      lowest: 90,
+      average: 150,
+      ranges: { low: 0, inRange: 1, high: 1 },
+    });
   });
 
   test('a day without readings returns an empty report', async () => {
     const res = await getReport(auth, 'daily', '2026-10-10');
 
-    expect(res.body.stats).toEqual({ count: 0, highest: null, lowest: null, average: null });
+    expect(res.body.stats).toEqual({
+      count: 0,
+      highest: null,
+      lowest: null,
+      average: null,
+      ranges: { low: 0, inRange: 0, high: 0 },
+    });
     expect(res.body.readings).toEqual([]);
   });
 
@@ -62,6 +87,20 @@ describe('reports', () => {
     const other = await createUser();
     const res = await getReport(other.auth, 'month-to-date', '2026-10-15');
     expect(res.body.stats.count).toBe(0);
+  });
+
+  test('counts low, in range and high readings (70 and 180 count as in range)', async () => {
+    const other = await createUser();
+    for (const [slot, value] of [
+      ['morning_fasting', 69],
+      ['after_breakfast', 70],
+      ['after_lunch', 180],
+      ['after_dinner', 181],
+    ]) {
+      await addReading(other.auth, { date: '2026-08-10', slot, value });
+    }
+    const res = await getReport(other.auth, 'daily', '2026-08-10');
+    expect(res.body.stats.ranges).toEqual({ low: 1, inRange: 2, high: 1 });
   });
 
   test('rejects an invalid date', async () => {

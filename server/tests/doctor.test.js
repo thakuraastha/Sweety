@@ -75,13 +75,30 @@ describe('doctor role', () => {
       ]);
     });
 
+    test('includes a summary of the last 30 days for each patient', async () => {
+      const { todayInTimeZone } = require('../src/utils/dates');
+      const config = require('../src/config');
+      const today = todayInTimeZone(config.timeZone);
+      await addReading(patient.auth, { date: today, slot: 'morning_fasting', value: 90 });
+      await addReading(patient.auth, { date: today, slot: 'after_lunch', value: 250 });
+
+      const res = await request(app).get('/api/patients').set('Authorization', doctor.auth);
+      // The two October readings are older than 30 days, so only today's two count
+      expect(res.body.patients[0]).toMatchObject({
+        last_reading_date: today,
+        recent_count: 2,
+        recent_average: 170,
+        recent_in_range: 1,
+      });
+    });
+
     test("can view an assigned patient's reports", async () => {
       const res = await request(app)
         .get(`/api/patients/${patient.user.id}/reports/daily?date=2026-10-15`)
         .set('Authorization', doctor.auth);
 
       expect(res.status).toBe(200);
-      expect(res.body.stats).toEqual({ count: 2, highest: 160, lowest: 100, average: 130 });
+      expect(res.body.stats).toMatchObject({ count: 2, highest: 160, lowest: 100, average: 130 });
       expect(res.body.readings).toHaveLength(2);
 
       const monthly = await request(app)

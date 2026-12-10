@@ -1,4 +1,4 @@
-const { isValidDateString, todayInTimeZone, getReportRanges } = require('../src/utils/dates');
+const { isValidDateString, todayInTimeZone, getReportRanges, addDays } = require('../src/utils/dates');
 
 describe('getReportRanges', () => {
   test('matches the example from the spec (selected date 15 Oct 2026)', () => {
@@ -37,5 +37,13 @@ describe('todayInTimeZone', () => {
     const instant = new Date('2026-10-15T20:00:00Z'); // already 16 Oct in India
     expect(todayInTimeZone('UTC', instant)).toBe('2026-10-15');
     expect(todayInTimeZone('Asia/Kolkata', instant)).toBe('2026-10-16');
+  });
+});
+
+describe('addDays', () => {
+  test('moves across month and year boundaries', () => {
+    expect(addDays('2026-10-15', -29)).toBe('2026-09-16');
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addDays('2028-03-01', -1)).toBe('2028-02-29');
   });
 });
