@@ -1,136 +1,187 @@
 import { useCallback, useEffect, useState } from 'react';
 import ReadingForm from '../components/ReadingForm';
-import ReadingsTable from '../components/ReadingsTable';
+import TodaySummary from '../components/TodaySummary';
+import Logbook from '../components/Logbook';
 import Pagination from '../components/Pagination';
 import EmptyState from '../components/EmptyState';
 import PageHeader from '../components/PageHeader';
-import TodaySummary from '../components/TodaySummary';
+import Toast from '../components/Toast';
+import Skeleton from '../components/Skeleton';
 import { DropIcon } from '../components/Icons';
 import { api } from '../api/client';
-import { formatDate, todayString } from '../utils/dates';
-import { slotLabel } from '../utils/slots';
+import { useAuth } from '../context/AuthContext';
+import { greeting, todayString } from '../utils/dates';
 
-const PAGE_SIZE = 10;
+const DAYS_PER_PAGE = 7;
 
 export default function ReadingsPage() {
-  const [readings, setReadings] = useState([]);
+  const { user } = useAuth();
+  const today = todayString();
+
+  const [days, setDays] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
-  const [editing, setEditing] = useState(null);
-  const [message, setMessage] = useState('');
-  const [today, setToday] = useState({ date: todayString(), readings: [] });
+  const [todayReadings, setTodayReadings] = useState([]);
 
+  const [editing, setEditing] = useState(null);
+  const [prefill, setPrefill] = useState(null);
+  const [formDate, setFormDate] = useState(today);
+  const [takenForFormDate, setTakenForFormDate] = useState([]);
+  const [toast, setToast] = useState(null);
+
+  // Logbook page + today's readings
   const loadReadings = useCallback(async () => {
-    setLoading(true);
     setLoadError('');
     try {
-      const date = todayString();
       const [result, daily] = await Promise.all([
-        api.listReadings({ page, limit: PAGE_SIZE }),
-        api.getReport('daily', date),
+        api.listDays({ page, limit: DAYS_PER_PAGE }),
+        api.getReport('daily', today),
       ]);
-      setToday({ date, readings: daily.readings });
-      // If we deleted the last reading on the last page, step back a page.
+      // If the last day on the last page was removed, step back a page.
       if (result.data.length === 0 && page > 1) {
         setPage(page - 1);
         return;
       }
-      setReadings(result.data);
+      setDays(result.data);
       setPagination(result.pagination);
+      setTodayReadings(daily.readings);
     } catch (err) {
       setLoadError(err.message);
     } finally {
       setLoading(false);
     }
-  }, [page]);
+  }, [page, today]);
+
+  // Readings already saved for the date chosen in the form (to show used slots)
+  const loadTaken = useCallback(async (date) => {
+    if (!date) return setTakenForFormDate([]);
+    try {
+      const daily = await api.getReport('daily', date);
+      setTakenForFormDate(daily.readings);
+    } catch {
+      setTakenForFormDate([]);
+    }
+    return undefined;
+  }, []);
 
   useEffect(() => {
     loadReadings();
   }, [loadReadings]);
 
-  // Hide the success message after a few seconds
   useEffect(() => {
-    if (!message) return undefined;
-    const timer = setTimeout(() => setMessage(''), 3000);
-    return () => clearTimeout(timer);
-  }, [message]);
+    loadTaken(formDate);
+  }, [formDate, loadTaken]);
+
+  const refresh = useCallback(async () => {
+    await Promise.all([loadReadings(), loadTaken(formDate)]);
+  }, [loadReadings, loadTaken, formDate]);
 
   async function handleSave(values) {
     if (editing) {
       await api.updateReading(editing.id, values);
       setEditing(null);
-      setMessage('Reading updated.');
+      setToast({ message: 'Reading updated' });
     } else {
       await api.createReading(values);
-      setMessage('Reading added.');
+      setToast({ message: 'Reading added' });
     }
-    await loadReadings();
+    await refresh();
   }
 
   async function handleDelete(reading) {
-    const ok = window.confirm(
-      `Delete the ${slotLabel(reading.slot)} reading of ${reading.value} mg/dl on ${formatDate(reading.date)}?`
-    );
-    if (!ok) return;
     try {
       await api.deleteReading(reading.id);
-      if (editing?.id === reading.id) setEditing(null);
-      setMessage('Reading deleted.');
-      await loadReadings();
+      setEditing(null);
+      setToast({
+        message: 'Reading deleted',
+        action: {
+          label: 'Undo',
+          onClick: async () => {
+            await api.createReading({ date: reading.date, slot: reading.slot, value: reading.value });
+            await refresh();
+          },
+        },
+      });
+      await refresh();
     } catch (err) {
       setLoadError(err.message);
     }
   }
 
-  function handleEdit(reading) {
+  function startEdit(reading) {
+    setPrefill(null);
     setEditing(reading);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
+
+  function startAdd(date, slot) {
+    setEditing(null);
+    setPrefill({ date, slot });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  const closeToast = useCallback(() => setToast(null), []);
+  const firstName = user?.name?.split(' ')[0];
 
   return (
     <div className="page">
       <PageHeader
         eyebrow="Glucose log"
-        title="My"
-        accent="readings"
+        title={`${greeting()},`}
+        accent={firstName}
         subtitle="Record up to 4 readings a day – one for each time slot."
       />
 
-      <TodaySummary date={today.date} readings={today.readings} />
-
-      <ReadingForm reading={editing} onSubmit={handleSave} onCancel={() => setEditing(null)} />
-
-      {message && (
-        <div className="alert alert-success toast" role="status">
-          {message}
-        </div>
-      )}
+      <div className="grid-2">
+        <ReadingForm
+          reading={editing}
+          prefill={prefill}
+          taken={takenForFormDate}
+          onDateChange={setFormDate}
+          onSubmit={handleSave}
+          onCancel={() => setEditing(null)}
+          onDelete={handleDelete}
+          today={today}
+        />
+        <TodaySummary date={today} readings={todayReadings} onAddSlot={(slot) => startAdd(today, slot)} />
+      </div>
 
       <section className="card">
         <header className="card-header">
           <div>
-            <span className="eyebrow">History</span>
-            <h2>All readings</h2>
+            <span className="eyebrow">Logbook</span>
+            <h2>Readings by day</h2>
           </div>
+          <span className="muted small">Click a value to edit it, or an empty cell to add one.</span>
         </header>
+
         {loadError && (
           <div className="alert alert-error" role="alert">
             {loadError}
           </div>
         )}
-        {loading && readings.length === 0 ? (
-          <p className="muted">Loading readings…</p>
-        ) : readings.length === 0 ? (
-          <EmptyState title="No readings yet." icon={<DropIcon width={24} height={24} />}>Add your first reading using the form above.</EmptyState>
+
+        {loading ? (
+          <div aria-label="Loading readings">
+            {Array.from({ length: 4 }, (_, i) => (
+              <Skeleton key={i} height={46} style={{ marginBottom: 10 }} />
+            ))}
+          </div>
+        ) : days.length === 0 ? (
+          <EmptyState title="No readings yet." icon={<DropIcon width={24} height={24} />}>
+            Add your first reading using the form above.
+          </EmptyState>
         ) : (
           <>
-            <ReadingsTable readings={readings} onEdit={handleEdit} onDelete={handleDelete} editingId={editing?.id} />
-            <Pagination {...pagination} onChange={setPage} />
+            <Logbook days={days} onEdit={startEdit} onAdd={startAdd} selectedId={editing?.id} />
+            <Pagination {...pagination} unit="days" onChange={setPage} />
           </>
         )}
       </section>
+
+      <Toast toast={toast} onClose={closeToast} />
     </div>
   );
 }

@@ -1,18 +1,20 @@
+import SlotIcon from './SlotIcon';
+import { PlusIcon } from './Icons';
 import { SLOTS } from '../utils/slots';
 import { formatDate } from '../utils/dates';
 import { valueLevel } from './ValueBadge';
 
-// Shows today's 4 slots and which ones are still missing.
-export default function TodaySummary({ date, readings }) {
+// Today's 4 slots. Empty slots are buttons that start a reading for that slot.
+export default function TodaySummary({ date, readings, onAddSlot }) {
   const bySlot = Object.fromEntries(readings.map((r) => [r.slot, r]));
   const done = readings.length;
 
   return (
-    <section className="card" aria-label="Today">
+    <section className="card today-card" aria-label="Today">
       <header className="card-header">
         <div>
-          <span className="eyebrow">Today · {formatDate(date)}</span>
-          <h2>Today's readings</h2>
+          <span className="eyebrow">{formatDate(date)}</span>
+          <h2>Today</h2>
         </div>
         <div className="progress">
           <div
@@ -25,25 +27,44 @@ export default function TodaySummary({ date, readings }) {
           >
             <div className="progress-fill" style={{ width: `${(done / SLOTS.length) * 100}%` }} />
           </div>
-          {done} of {SLOTS.length} recorded
+          {done}/{SLOTS.length}
         </div>
       </header>
 
       <div className="today-slots">
         {SLOTS.map((slot) => {
           const reading = bySlot[slot.value];
-          return (
-            <div key={slot.value} className={`today-slot ${reading ? '' : 'is-empty'}`}>
-              <span className="today-slot-label">{slot.label}</span>
-              {reading ? (
+          const top = (
+            <span className="today-slot-top">
+              <SlotIcon slot={slot.value} /> {slot.label}
+            </span>
+          );
+
+          if (reading) {
+            return (
+              <div key={slot.value} className="today-slot">
+                {top}
                 <span className="today-slot-value" style={{ color: `var(--${valueLevel(reading.value)})` }}>
                   {reading.value}
                   <small>mg/dl</small>
                 </span>
-              ) : (
-                <span className="today-slot-empty">Not recorded yet</span>
-              )}
-            </div>
+              </div>
+            );
+          }
+
+          return (
+            <button
+              key={slot.value}
+              type="button"
+              className="today-slot"
+              onClick={() => onAddSlot(slot.value)}
+              aria-label={`Add ${slot.label} reading for today`}
+            >
+              {top}
+              <span className="today-slot-add">
+                <PlusIcon /> Add
+              </span>
+            </button>
           );
         })}
       </div>
