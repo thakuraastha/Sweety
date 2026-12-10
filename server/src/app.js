@@ -10,6 +10,8 @@ const doctorRoutes = require('./routes/doctors');
 const patientRoutes = require('./routes/patients');
 const reminderRoutes = require('./routes/reminders');
 const alertRoutes = require('./routes/alerts');
+const assistantRoutes = require('./routes/assistant');
+const insightRoutes = require('./routes/insights');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 
 const app = express();
@@ -28,6 +30,8 @@ app.use('/api/doctors', doctorRoutes);
 app.use('/api/patients', patientRoutes);
 app.use('/api/reminders', reminderRoutes);
 app.use('/api/alerts', alertRoutes);
+app.use('/api/assistant', assistantRoutes);
+app.use('/api/insights', insightRoutes);
 
 app.use(notFound);
 app.use(errorHandler);

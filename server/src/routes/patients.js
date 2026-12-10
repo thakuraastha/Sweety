@@ -3,6 +3,7 @@ const express = require('express');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const doctorService = require('../services/doctorService');
 const reportService = require('../services/reportService');
+const { getInsights } = require('../services/insightService');
 const parseReportDate = require('../utils/reportDate');
 const parseId = require('../utils/parseId');
 
@@ -16,6 +17,13 @@ router.get('/', async (req, res) => {
 router.get('/:patientId', async (req, res) => {
   const patientId = parseId(req.params.patientId, 'Patient not found.');
   res.json({ patient: await doctorService.getAssignedPatient(req.userId, patientId) });
+});
+
+// GET /api/patients/:patientId/insights - the same findings the patient sees
+router.get('/:patientId/insights', async (req, res) => {
+  const patientId = parseId(req.params.patientId, 'Patient not found.');
+  await doctorService.getAssignedPatient(req.userId, patientId);
+  res.json(await getInsights(patientId));
 });
 
 // GET /api/patients/:patientId/reports/daily | month-to-date | monthly | trend ?date=YYYY-MM-DD
