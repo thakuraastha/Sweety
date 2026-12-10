@@ -23,7 +23,8 @@ router.get('/:patientId/reports/:type', async (req, res) => {
   const patientId = parseId(req.params.patientId, 'Patient not found.');
   await doctorService.getAssignedPatient(req.userId, patientId);
   const date = parseReportDate(req.query.date);
-  res.json(await reportService.getReport(req.params.type, patientId, date));
+  const { report, cache } = await reportService.getReport(req.params.type, patientId, date);
+  res.set('X-Cache', cache).json(report);
 });
 
 module.exports = router;

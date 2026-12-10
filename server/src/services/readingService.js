@@ -1,5 +1,6 @@
 const pool = require('../db/pool');
 const HttpError = require('../utils/httpError');
+const reportCache = require('../cache/reportCache');
 const { SLOTS, SLOT_LABELS, MAX_READINGS_PER_DAY } = require('../utils/slots');
 
 // Sort readings by date (newest first), then by slot in the order of the day.
@@ -127,6 +128,7 @@ async function createReading(userId, data) {
        VALUES ($1, $2, $3, $4) RETURNING ${COLUMNS}`,
       [userId, data.date, data.slot, data.value]
     );
+    await reportCache.invalidateUser(userId);
     return rows[0];
   } catch (err) {
     return mapDbError(err, data.slot);
@@ -142,6 +144,7 @@ async function updateReading(userId, id, data) {
         WHERE id = $4 AND user_id = $5 RETURNING ${COLUMNS}`,
       [data.date, data.slot, data.value, id, userId]
     );
+    await reportCache.invalidateUser(userId);
     return rows[0];
   } catch (err) {
     return mapDbError(err, data.slot);
@@ -151,6 +154,7 @@ async function updateReading(userId, id, data) {
 async function deleteReading(userId, id) {
   const { rowCount } = await pool.query('DELETE FROM readings WHERE id = $1 AND user_id = $2', [id, userId]);
   if (rowCount === 0) throw new HttpError(404, 'Reading not found.');
+  await reportCache.invalidateUser(userId);
 }
 
 module.exports = {

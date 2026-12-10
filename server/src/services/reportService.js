@@ -1,5 +1,6 @@
 const pool = require('../db/pool');
 const HttpError = require('../utils/httpError');
+const reportCache = require('../cache/reportCache');
 const { getReportRanges } = require('../utils/dates');
 const { LOW_BELOW, HIGH_ABOVE } = require('../utils/ranges');
 const { SLOT_ORDER_SQL, COLUMNS } = require('./readingService');
@@ -72,10 +73,12 @@ const REPORTS = {
 };
 
 // Used by both the patient's own report routes and the doctor's patient report routes.
+// Results are cached (see cache/reportCache.js); returns { report, cache: 'HIT' | 'MISS' | 'OFF' }.
 async function getReport(type, userId, date) {
-  const report = REPORTS[type];
-  if (!report) throw new HttpError(404, 'Report not found.');
-  return report(userId, date);
+  const build = REPORTS[type];
+  if (!build) throw new HttpError(404, 'Report not found.');
+  const { value, cache } = await reportCache.getOrCompute({ userId, type, date }, () => build(userId, date));
+  return { report: value, cache };
 }
 
 module.exports = { getReport, getDailyReport, getMonthToDateReport, getMonthlyReport, getTrend };

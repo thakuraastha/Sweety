@@ -9,7 +9,8 @@ router.use(requireAuth, requireRole('patient'));
 // GET /api/reports/daily | month-to-date | monthly | trend ?date=YYYY-MM-DD
 router.get('/:type', async (req, res) => {
   const date = parseReportDate(req.query.date);
-  res.json(await reportService.getReport(req.params.type, req.userId, date));
+  const { report, cache } = await reportService.getReport(req.params.type, req.userId, date);
+  res.set('X-Cache', cache).json(report);
 });
 
 module.exports = router;

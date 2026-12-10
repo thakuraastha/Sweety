@@ -9,6 +9,14 @@ const config = {
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
   timeZone: process.env.APP_TIMEZONE || Intl.DateTimeFormat().resolvedOptions().timeZone,
+
+  // Redis is optional. Without REDIS_URL the API still works: reports are just not cached,
+  // and the reminder worker cannot run.
+  redisUrl: process.env.REDIS_URL || '',
+  testRedisUrl: process.env.TEST_REDIS_URL || '',
+  reportCacheTtlSeconds: Number(process.env.REPORT_CACHE_TTL_SECONDS) || 3600,
+  // When the daily reminder job runs (cron pattern, in APP_TIMEZONE). Default: every day at 20:00.
+  reminderCron: process.env.REMINDER_CRON || '0 20 * * *',
 };
 
 if (!config.databaseUrl) {

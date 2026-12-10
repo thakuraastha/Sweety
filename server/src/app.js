@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
 const config = require('./config');
+const reportCache = require('./cache/reportCache');
 const authRoutes = require('./routes/auth');
 const readingRoutes = require('./routes/readings');
 const reportRoutes = require('./routes/reports');
@@ -15,7 +16,9 @@ app.use(helmet());
 app.use(cors({ origin: config.clientOrigin }));
 app.use(express.json());
 
-app.get('/api/health', (req, res) => res.json({ status: 'ok' }));
+app.get('/api/health', (req, res) =>
+  res.json({ status: 'ok', reportCache: reportCache.isEnabled() ? 'redis' : 'off' })
+);
 app.use('/api/auth', authRoutes);
 app.use('/api/readings', readingRoutes);
 app.use('/api/reports', reportRoutes);
