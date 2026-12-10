@@ -1,18 +1,22 @@
 const pool = require('../db/pool');
 const HttpError = require('../utils/httpError');
 const { getReportRanges } = require('../utils/dates');
+const { LOW_BELOW, HIGH_ABOVE } = require('../utils/ranges');
 const { SLOT_ORDER_SQL, COLUMNS } = require('./readingService');
 
-// Highest, lowest, average (1 decimal) and count for a date range.
+// Highest, lowest, average (1 decimal), count, and how many readings were low / in range / high.
 async function getStats(userId, { from, to }) {
   const { rows } = await pool.query(
     `SELECT COUNT(*)::int            AS count,
             MAX(value)               AS highest,
             MIN(value)               AS lowest,
-            ROUND(AVG(value), 1)     AS average
+            ROUND(AVG(value), 1)     AS average,
+            COUNT(*) FILTER (WHERE value < $4)::int             AS low,
+            COUNT(*) FILTER (WHERE value BETWEEN $4 AND $5)::int AS in_range,
+            COUNT(*) FILTER (WHERE value > $5)::int             AS high
        FROM readings
       WHERE user_id = $1 AND reading_date BETWEEN $2 AND $3`,
-    [userId, from, to]
+    [userId, from, to, LOW_BELOW, HIGH_ABOVE]
   );
   const row = rows[0];
   return {
@@ -21,6 +25,7 @@ async function getStats(userId, { from, to }) {
     lowest: row.lowest,
     // ROUND returns NUMERIC, which pg gives back as a string
     average: row.average === null ? null : Number(row.average),
+    ranges: { low: row.low, inRange: row.in_range, high: row.high },
   };
 }
 

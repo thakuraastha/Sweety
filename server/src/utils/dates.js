@@ -58,4 +58,11 @@ function getReportRanges(selectedDate) {
   };
 }
 
-module.exports = { isValidDateString, todayInTimeZone, getReportRanges, daysInMonth, toDateString };
+// addDays('2026-10-15', -29) -> '2026-09-16'
+function addDays(dateString, days) {
+  const [year, month, day] = dateString.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day + days));
+  return toDateString(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate());
+}
+
+module.exports = { isValidDateString, todayInTimeZone, getReportRanges, daysInMonth, toDateString, addDays };
