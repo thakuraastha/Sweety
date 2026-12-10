@@ -24,6 +24,7 @@ export default function ReadingsPage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [todayReadings, setTodayReadings] = useState([]);
+  const [reminder, setReminder] = useState(null);
 
   const [editing, setEditing] = useState(null);
   const [prefill, setPrefill] = useState(null);
@@ -35,10 +36,12 @@ export default function ReadingsPage() {
   const loadReadings = useCallback(async () => {
     setLoadError('');
     try {
-      const [result, daily] = await Promise.all([
+      const [result, daily, reminders] = await Promise.all([
         api.listDays({ page, limit: DAYS_PER_PAGE }),
         api.getReport('daily', today),
+        api.listReminders().catch(() => ({ reminders: [] })),
       ]);
+      setReminder(reminders.reminders[0] ?? null);
       // If the last day on the last page was removed, step back a page.
       if (result.data.length === 0 && page > 1) {
         setPage(page - 1);
@@ -145,7 +148,12 @@ export default function ReadingsPage() {
           onDelete={handleDelete}
           today={today}
         />
-        <TodaySummary date={today} readings={todayReadings} onAddSlot={(slot) => startAdd(today, slot)} />
+        <TodaySummary
+          date={today}
+          readings={todayReadings}
+          reminder={reminder}
+          onAddSlot={(slot) => startAdd(today, slot)}
+        />
       </div>
 
       <section className="card">

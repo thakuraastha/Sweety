@@ -1,11 +1,12 @@
 import SlotIcon from './SlotIcon';
-import { PlusIcon } from './Icons';
-import { SLOTS } from '../utils/slots';
+import { BellIcon, PlusIcon } from './Icons';
+import { SLOTS, slotLabel } from '../utils/slots';
 import { formatDate } from '../utils/dates';
 import { valueLevel } from './ValueBadge';
 
 // Today's 4 slots. Empty slots are buttons that start a reading for that slot.
-export default function TodaySummary({ date, readings, onAddSlot }) {
+// `reminder` is the latest entry from the daily reminder job, if any.
+export default function TodaySummary({ date, readings, onAddSlot, reminder }) {
   const bySlot = Object.fromEntries(readings.map((r) => [r.slot, r]));
   const done = readings.length;
 
@@ -68,6 +69,16 @@ export default function TodaySummary({ date, readings, onAddSlot }) {
           );
         })}
       </div>
+
+      {reminder && (
+        <p className="reminder-note">
+          <BellIcon width={16} height={16} />
+          <span>
+            <strong>Reminder · {formatDate(reminder.date)}</strong> – {reminder.readings_count} of {SLOTS.length}{' '}
+            logged. Missing: {reminder.missing_slots.map(slotLabel).join(', ')}.
+          </span>
+        </p>
+      )}
     </section>
   );
 }

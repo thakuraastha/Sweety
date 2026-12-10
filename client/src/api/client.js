@@ -65,6 +65,9 @@ export const api = {
   // type: 'daily' | 'month-to-date' | 'monthly' | 'trend'
   getReport: (type, date) => request(`/reports/${type}?date=${date}`),
 
+  // Patient: reminders logged by the daily reminder job
+  listReminders: () => request('/reminders'),
+
   // Patient: doctors who can see my reports
   listDoctors: () => request('/doctors'),
   addDoctor: (email) => request('/doctors', { method: 'POST', body: { email } }),
