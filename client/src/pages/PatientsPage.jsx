@@ -13,7 +13,10 @@ import { formatDate } from '../utils/dates';
 export function patientStatus(patient) {
   if (patient.recent_count === 0) return { label: 'No recent data', className: 'badge-neutral' };
   const inRange = Math.round((patient.recent_in_range / patient.recent_count) * 100);
-  if (inRange < 50 || patient.recent_average > 180) return { label: 'Needs attention', className: 'badge-high', inRange };
+  // Any level 2 low (below 54 mg/dl), poor time in range or a high average needs a look
+  if (patient.recent_very_lows > 0 || inRange < 50 || patient.recent_average > 180) {
+    return { label: 'Needs attention', className: 'badge-high', inRange };
+  }
   if (inRange < 70) return { label: 'Watch', className: 'badge-low', inRange };
   return { label: 'On track', className: 'badge-normal', inRange };
 }
@@ -30,7 +33,14 @@ function PatientCard({ patient }) {
             <span>{patient.email}</span>
           </div>
         </div>
-        <span className={`badge ${status.className}`}>{status.label}</span>
+        <div className="patient-badges">
+          {patient.unread_alerts > 0 && (
+            <span className="badge badge-high">
+              {patient.unread_alerts} alert{patient.unread_alerts > 1 ? 's' : ''}
+            </span>
+          )}
+          <span className={`badge ${status.className}`}>{status.label}</span>
+        </div>
       </div>
 
       <div className="stats-row patient-stats">

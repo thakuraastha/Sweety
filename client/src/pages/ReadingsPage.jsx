@@ -6,6 +6,7 @@ import Pagination from '../components/Pagination';
 import EmptyState from '../components/EmptyState';
 import PageHeader from '../components/PageHeader';
 import Toast from '../components/Toast';
+import ImmediateHelp from '../components/ImmediateHelp';
 import Skeleton from '../components/Skeleton';
 import { DropIcon } from '../components/Icons';
 import { api } from '../api/client';
@@ -31,6 +32,7 @@ export default function ReadingsPage() {
   const [formDate, setFormDate] = useState(today);
   const [takenForFormDate, setTakenForFormDate] = useState([]);
   const [toast, setToast] = useState(null);
+  const [help, setHelp] = useState(null); // shown after saving a risky reading
 
   // Logbook page + today's readings
   const loadReadings = useCallback(async () => {
@@ -82,14 +84,16 @@ export default function ReadingsPage() {
   }, [loadReadings, loadTaken, formDate]);
 
   async function handleSave(values) {
+    let result;
     if (editing) {
-      await api.updateReading(editing.id, values);
+      result = await api.updateReading(editing.id, values);
       setEditing(null);
       setToast({ message: 'Reading updated' });
     } else {
-      await api.createReading(values);
+      result = await api.createReading(values);
       setToast({ message: 'Reading added' });
     }
+    if (result.alerts?.length) setHelp(result);
     await refresh();
   }
 
@@ -190,6 +194,7 @@ export default function ReadingsPage() {
       </section>
 
       <Toast toast={toast} onClose={closeToast} />
+      {help && <ImmediateHelp result={help} onClose={() => setHelp(null)} />}
     </div>
   );
 }
