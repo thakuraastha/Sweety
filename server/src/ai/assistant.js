@@ -38,6 +38,10 @@ function citedNumbers(text) {
   return [...numbers];
 }
 
+function validCitations(text, sourceCount) {
+  return citedNumbers(text).filter((n) => n >= 1 && n <= sourceCount);
+}
+
 function sourceList(passages) {
   return passages.map((p, i) => ({
     number: i + 1,
@@ -94,12 +98,25 @@ async function answer({ question, history = [], patientSummary = null }) {
         ...history.slice(-4).map((m) => ({ role: m.role, content: String(m.content).slice(0, 600) })),
         { role: 'user', content: question },
       ];
-      const text = await llm.chat(messages);
+      let text = await llm.chat(messages);
 
       if (text.includes("don't have verified information")) {
         return { answer: NOT_COVERED, sources: [], mode: 'ai', notice: check.notice };
       }
-      const cited = citedNumbers(text).filter((n) => n >= 1 && n <= sources.length);
+      // Small models sometimes forget the citations: ask once to add them.
+      if (validCitations(text, sources.length).length === 0) {
+        text = await llm.chat([
+          ...messages,
+          { role: 'assistant', content: text },
+          {
+            role: 'user',
+            content:
+              'Rewrite your answer so that every sentence that states a fact ends with the number of the SOURCE it ' +
+              'comes from in square brackets, like [1]. Remove anything that is not in the SOURCES. Reply with the answer only.',
+          },
+        ]);
+      }
+      const cited = validCitations(text, sources.length);
       if (cited.length > 0) {
         // Remove citations to sources that don't exist, keep only the cited sources
         const cleaned = text.replace(/\[(\d+)\]/g, (m, n) => (Number(n) <= sources.length ? m : ''));
@@ -110,7 +127,8 @@ async function answer({ question, history = [], patientSummary = null }) {
           notice: check.notice,
         };
       }
-      // No citations: can't show it as verified, so fall back to the passages themselves.
+      // Still no citations: can't show it as verified, so fall back to the passages themselves.
+      if (process.env.NODE_ENV !== 'test') console.warn('AI answer had no valid citations; using library answer.');
     } catch (err) {
       if (process.env.NODE_ENV !== 'test') console.warn(`AI answer failed, using library answer: ${err.message}`);
     }

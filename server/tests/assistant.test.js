@@ -114,7 +114,20 @@ describe('answers with an AI model', () => {
     expect(system).toMatch(/PATIENT DATA:\nIn the last 30 days: 10 readings/);
   });
 
-  test('an answer without citations is not shown; the library answer is used instead', async () => {
+  test('an answer without citations gets one chance to add them', async () => {
+    useMockModel();
+    let calls = 0;
+    reply = () => {
+      calls += 1;
+      return calls === 1 ? 'Have 15 grams of carbohydrate.' : 'Have 15 grams of carbohydrate [1].';
+    };
+    const result = await assistant.answer({ question: 'What should I do if my sugar is low?' });
+    expect(calls).toBe(2);
+    expect(result.mode).toBe('ai');
+    expect(result.answer).toBe('Have 15 grams of carbohydrate [1].');
+  });
+
+  test('an answer that still has no citations is not shown; the library answer is used instead', async () => {
     useMockModel();
     reply = () => 'Just eat some chocolate, you will be fine.';
     const result = await assistant.answer({ question: 'What should I do if my sugar is low?' });
