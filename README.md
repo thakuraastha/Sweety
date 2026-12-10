@@ -1,5 +1,246 @@
 # Sweety – Blood Glucose Tracker
 
-A small web app to record up to 4 blood glucose readings a day and view daily and monthly reports.
+Sweety is a small web app where a diabetes patient can record up to 4 blood glucose readings a day and look at daily and monthly reports.
 
-Work in progress.
+- **Backend:** Node.js, Express, PostgreSQL (`pg`, plain SQL)
+- **Frontend:** React (Vite), React Router, Recharts
+- **Auth:** bcrypt password hashing + JWT
+- **Tests:** Jest + Supertest (API), Vitest + React Testing Library (client)
+
+![Reports page](docs/screenshots/05-reports.png)
+
+## Features
+
+**Required**
+
+- Sign up and log in (passwords hashed with bcrypt, never stored in plain text)
+- Each user only sees and changes their own readings
+- Add, view, edit and delete readings (date, time slot, value in mg/dl)
+- The 4 time slots: Morning (fasting), After breakfast, After lunch, After dinner
+- Validation with clear messages, checked on both the client and the server:
+
+  | Rule | Message |
+  | --- | --- |
+  | Value is required | Please enter a glucose value. |
+  | Whole number between 40 and 600 | Value must be between 40 and 600 mg/dl. (decimals: "Value must be a whole number.") |
+  | One reading per slot per day | You already have an After lunch reading for this date. |
+  | Maximum 4 readings per day | You can add only 4 readings per day. |
+  | Date cannot be in the future | Date cannot be in the future. |
+
+- Reports with highest, lowest, average (1 decimal) and number of readings, plus a friendly empty state:
+  - **Daily** – the selected date, also lists each reading with its slot
+  - **Month-to-date** – 1st of the month to the selected date
+  - **Monthly** – the whole previous month
+
+**Bonus (done)**
+
+- Pagination on `GET /api/readings?page=1&limit=20`
+- Line chart of the month's readings (one line per slot)
+- `docker-compose.yml` that starts PostgreSQL, the API and the client
+- Frontend tests for the reading form with React Testing Library
+
+## Project structure
+
+```
+Sweety/
+├── server/                 Express API
+│   ├── src/
+│   │   ├── db/             schema.sql, migrate.js, seed.js, pool.js
+│   │   ├── middleware/     auth (JWT) and error handling
+│   │   ├── routes/         auth, readings, reports
+│   │   ├── services/       database queries and business rules
+│   │   └── utils/          validation, date helpers, slots
+│   └── tests/              Jest + Supertest tests
+├── client/                 React app (Vite)
+│   └── src/
+│       ├── api/            fetch wrapper for the API
+│       ├── components/     ReadingForm, ReadingsTable, ReportCard, MonthChart, ...
+│       ├── context/        AuthContext (logged-in user)
+│       ├── pages/          Login, Register, Readings, Reports
+│       └── utils/          slots, dates, client-side validation
+├── docker/                 Postgres init script (creates the test database)
+├── docs/screenshots/
+└── docker-compose.yml
+```
+
+## Getting started
+
+### Prerequisites
+
+- Node.js 20 or newer (tested with Node 24 and 26)
+- PostgreSQL 14 or newer – installed locally, **or** Docker
+
+### 1. Install
+
+```bash
+git clone https://github.com/thakuraastha/Sweety.git
+cd Sweety
+cd server && npm install
+cd ../client && npm install
+```
+
+### 2. Set up the database
+
+You need two databases: `sweety` for the app and `sweety_test` for the tests.
+
+**Option A – local PostgreSQL**
+
+```bash
+createdb sweety
+createdb sweety_test
+```
+
+**Option B – PostgreSQL in Docker** (creates both databases, user `postgres` / password `postgres`)
+
+```bash
+docker compose up -d db
+```
+
+Then create the server's `.env` file and fill in your connection strings:
+
+```bash
+cd server
+cp .env.example .env
+```
+
+| Variable | Description |
+| --- | --- |
+| `PORT` | Port for the API (default 4000) |
+| `DATABASE_URL` | Connection string for the main database |
+| `TEST_DATABASE_URL` | Connection string for the test database |
+| `JWT_SECRET` | Secret used to sign login tokens |
+| `JWT_EXPIRES_IN` | How long a login lasts (e.g. `7d`) |
+| `CLIENT_ORIGIN` | Frontend URL allowed by CORS |
+| `APP_TIMEZONE` | Time zone used to decide what "today" is (e.g. `Asia/Kolkata`) |
+
+Create the tables and add the demo user:
+
+```bash
+npm run db:migrate
+npm run db:seed
+```
+
+The seed script creates a demo account with readings for the previous month and the current month:
+
+- **Email:** `demo@sweety.app`
+- **Password:** `Demo@1234`
+
+Running the seed again resets the demo user's data.
+
+### 3. Run the server
+
+```bash
+cd server
+npm run dev      # restarts on file changes
+# or
+npm start
+```
+
+The API runs on http://localhost:4000 (health check: `GET /api/health`).
+
+> Port 5000 is not used because macOS uses it for AirPlay.
+
+### 4. Run the client
+
+```bash
+cd client
+cp .env.example .env   # optional, the defaults work for local development
+npm run dev
+```
+
+Open http://localhost:5173. The Vite dev server forwards `/api` requests to the API on port 4000.
+
+| Variable | Description |
+| --- | --- |
+| `VITE_API_URL` | Base URL the browser uses for the API (default `/api`) |
+| `API_PROXY_TARGET` | Where the dev server forwards `/api` (default `http://localhost:4000`) |
+
+### 5. Run the tests
+
+```bash
+cd server && npm test   # needs TEST_DATABASE_URL; tables are created automatically
+cd client && npm test
+```
+
+- Server: 57 tests – validation rules, report date ranges, auth, readings CRUD, ownership checks and report numbers.
+- Client: 12 tests – the reading form (required fields, range, decimals, future date, server errors, edit mode), date formatting and chart data.
+
+### Run everything with Docker
+
+```bash
+docker compose up --build
+docker compose exec server npm run db:seed   # optional demo data
+```
+
+- App: http://localhost:8080
+- API: http://localhost:4000/api/health
+
+If a port is already in use you can change it, e.g. `DB_PORT=5433 API_PORT=4001 WEB_PORT=8081 docker compose up --build`.
+
+## API
+
+All `/api/readings` and `/api/reports` routes need an `Authorization: Bearer <token>` header.
+
+| Method | Route | Description |
+| --- | --- | --- |
+| POST | `/api/auth/register` | `{ name, email, password }` → `{ user, token }` |
+| POST | `/api/auth/login` | `{ email, password }` → `{ user, token }` |
+| GET | `/api/auth/me` | The logged-in user |
+| GET | `/api/readings?page=1&limit=20&from=&to=` | List readings (newest first) with pagination |
+| GET | `/api/readings/:id` | One reading |
+| POST | `/api/readings` | `{ date: 'YYYY-MM-DD', slot, value }` |
+| PUT | `/api/readings/:id` | Update a reading (same body as POST) |
+| DELETE | `/api/readings/:id` | Delete a reading |
+| GET | `/api/reports/daily?date=YYYY-MM-DD` | Daily stats + that day's readings |
+| GET | `/api/reports/month-to-date?date=` | Stats from the 1st of the month to the date |
+| GET | `/api/reports/monthly?date=` | Stats for the whole previous month |
+| GET | `/api/reports/trend?date=` | Month-to-date readings, used by the chart |
+
+Slot values: `morning_fasting`, `after_breakfast`, `after_lunch`, `after_dinner`.
+
+Errors are returned as `{ "error": "message", "errors": { "field": "message" } }` with status 400 (validation), 401 (not logged in), 404 (not found / not yours) or 409 (duplicate slot, 4 per day, email taken).
+
+Example report response:
+
+```json
+{
+  "type": "month-to-date",
+  "range": { "from": "2026-10-01", "to": "2026-10-15" },
+  "stats": { "count": 4, "highest": 180, "lowest": 100, "average": 132.8 }
+}
+```
+
+## Screenshots
+
+| | |
+| --- | --- |
+| Log in ![Login](docs/screenshots/01-login.png) | Readings ![Readings](docs/screenshots/02-readings.png) |
+| Value out of range ![Range error](docs/screenshots/03-validation-range.png) | Duplicate slot ![Duplicate slot](docs/screenshots/04-validation-duplicate.png) |
+| Reports and chart ![Reports](docs/screenshots/05-reports.png) | Empty state ![Empty state](docs/screenshots/06-empty-state.png) |
+| Mobile ![Mobile](docs/screenshots/07-mobile-reports.png) | |
+
+## Notes
+
+### Assumptions
+
+- **"Today"** is decided on the server using `APP_TIMEZONE` (default `Asia/Kolkata`), so the future date rule does not depend on where the server is hosted. The client also checks against the browser's date for instant feedback, but the server has the final say.
+- **Whole numbers only.** A decimal like `120.5` is rejected with "Value must be a whole number." since the spec says whole numbers; out-of-range values use the message from the spec.
+- **Max 4 per day vs. duplicate slot.** Because there are exactly 4 slots, the unique constraint on (user, date, slot) already guarantees at most 4 readings a day. The API still checks the count first, so when a day is full the user sees "You can add only 4 readings per day." Otherwise a taken slot shows the duplicate message. The database constraint is the final guard if two requests arrive at the same time.
+- **Editing** can change the date, slot and value. The same rules apply, ignoring the reading being edited.
+- **Dates are stored as `DATE`** and passed around as `YYYY-MM-DD` strings, so time zones never move a reading to another day.
+- **Reports:** the selected date defaults to today. Month-to-date includes the selected date and ignores later readings. Monthly is always the full previous calendar month (January → December of the previous year). The average is rounded to 1 decimal by PostgreSQL (`ROUND(AVG(value), 1)`).
+- **Ownership:** asking for, editing or deleting another user's reading returns 404, so the API does not reveal that the reading exists.
+- **Accounts:** emails are stored in lowercase so `Asha@x.com` and `asha@x.com` are the same account. Passwords must be at least 8 characters. Login errors don't say whether the email or the password was wrong.
+- I used `bcryptjs`, a pure JavaScript version of bcrypt. It produces the same bcrypt hashes but doesn't need native build tools, which makes installing easier on any machine.
+- The green / amber / red colours (below 70, above 180) and the dashed chart lines are only visual hints, not medical advice.
+
+### What I'd improve with more time
+
+- Store the token in an httpOnly cookie (or add refresh tokens) instead of `localStorage`, and add rate limiting on login.
+- Use a migration tool (e.g. node-pg-migrate) instead of one `schema.sql` file.
+- Let each user set their own time zone instead of one server-wide setting.
+- Share one validation schema (e.g. with zod) between the client and the server.
+- Filters on the readings list (by date range or slot) and CSV export for doctors.
+- End-to-end tests with Playwright and a GitHub Actions workflow to run all tests on every push.
+- The remaining bonus tasks: Redis caching for reports, a BullMQ reminder job and a doctor role.
+- Show readings as cards on small screens instead of a table.
