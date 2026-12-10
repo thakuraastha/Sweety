@@ -21,3 +21,20 @@ CREATE TABLE IF NOT EXISTS readings (
 );
 
 CREATE INDEX IF NOT EXISTS idx_readings_user_date ON readings (user_id, reading_date);
+
+-- Doctor role: every account is either a patient or a doctor.
+-- ADD COLUMN IF NOT EXISTS also upgrades databases created before this column existed.
+ALTER TABLE users
+  ADD COLUMN IF NOT EXISTS role VARCHAR(10) NOT NULL DEFAULT 'patient'
+  CHECK (role IN ('patient', 'doctor'));
+
+-- Which doctors can view which patients' reports. A patient adds a doctor by email.
+CREATE TABLE IF NOT EXISTS doctor_patients (
+  doctor_id  INTEGER     NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  patient_id INTEGER     NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (doctor_id, patient_id),
+  CHECK (doctor_id <> patient_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_doctor_patients_patient ON doctor_patients (patient_id);
