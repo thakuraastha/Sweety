@@ -312,10 +312,13 @@ select:focus {
   background: var(--pink-light);
 }
 
+/* Keep it a normal table cell (display: flex would break the row's border) */
 .row-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
+  text-align: right;
+}
+
+.row-actions > * + * {
+  margin-left: 0.5rem;
 }
 
 .badge {
