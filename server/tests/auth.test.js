@@ -14,7 +14,7 @@ describe('POST /api/auth/register', () => {
 
     expect(res.status).toBe(201);
     expect(res.body.token).toEqual(expect.any(String));
-    expect(res.body.user).toEqual({ id: 1, name: 'Asha', email: 'asha@example.com' });
+    expect(res.body.user).toEqual({ id: 1, name: 'Asha', email: 'asha@example.com', role: 'patient' });
 
     const { rows } = await pool.query('SELECT password_hash FROM users WHERE id = 1');
     expect(rows[0].password_hash).not.toBe(newUser.password);
@@ -29,6 +29,22 @@ describe('POST /api/auth/register', () => {
 
     expect(res.status).toBe(409);
     expect(res.body.error).toBe('An account with this email already exists.');
+  });
+
+  test('can register a doctor account', async () => {
+    const res = await request(app)
+      .post('/api/auth/register')
+      .send({ ...newUser, email: 'dr@example.com', role: 'doctor' });
+
+    expect(res.status).toBe(201);
+    expect(res.body.user.role).toBe('doctor');
+  });
+
+  test('rejects an unknown role', async () => {
+    const res = await request(app).post('/api/auth/register').send({ ...newUser, role: 'admin' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.errors.role).toBe('Please choose patient or doctor.');
   });
 
   test('validates name, email and password', async () => {
