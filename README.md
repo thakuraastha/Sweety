@@ -3,6 +3,7 @@
 Sweety is a small web app where a diabetes patient can record up to 4 blood glucose readings a day and look at daily and monthly reports.
 
 - **Backend:** Node.js, Express, PostgreSQL (`pg`, plain SQL), Redis (ioredis) and BullMQ
+- **AI:** retrieval-augmented assistant over a source-cited knowledge base, any OpenAI-compatible model (OpenAI, Groq, local Ollama…), optional
 - **Frontend:** React (Vite), React Router, Recharts
 - **Auth:** bcrypt password hashing + JWT
 - **Tests:** Jest + Supertest (API), Vitest + React Testing Library (client)
@@ -42,6 +43,8 @@ Sweety is a small web app where a diabetes patient can record up to 4 blood gluc
 - **BullMQ background job**: a daily reminder log for patients with fewer than 4 readings – see below
 - **Doctor role** – see below
 
+**Extra: AI assistant, insights and doctor alerts** – see [AI features](#ai-features)
+
 ### Report caching (Redis)
 
 - Every report response (daily, month-to-date, monthly, chart data) is cached in Redis per user, report type and date. Doctors viewing a patient's report use the same cache entry.
@@ -56,6 +59,47 @@ Sweety is a small web app where a diabetes patient can record up to 4 blood gluc
 - Patients see their latest reminder at the bottom of the Today panel; the full history is at `GET /api/reminders`.
 - To run the job immediately instead of waiting for the evening: `npm run reminders:run` (today) or `npm run reminders:run -- 2026-12-09` (a given date). It waits for the worker and prints the result.
 - The seed script also writes a week of reminder history, so the feature is visible straight away.
+
+### AI features
+
+#### 1. Assistant that only answers from verified sources (RAG)
+
+Patients (and doctors) can ask questions in plain language – *"What should I do if my sugar is low?"*, *"Why are my morning readings high?"*, *"Can I drink beer?"* – on the **Assistant** page.
+
+- **Knowledge base:** 34 short passages in `server/src/ai/knowledgeBase.js`, written in our own words from 30 official pages by the **CDC, NIH (NIDDK), American Diabetes Association (incl. the Standards of Care 2026), the international time-in-range consensus and WHO**. Every passage links to its source page; all were checked against the live pages on 10 Dec 2026. A test makes sure every entry links to one of these official sites.
+- **Retrieval:** BM25 keyword search (local, no service needed) with synonyms ("hypo" → low, "beer" → alcohol…). If `EMBEDDING_MODEL` is set, it also ranks passages by meaning with embeddings and merges both rankings (reciprocal rank fusion). Questions that aren't about health or diabetes don't search at all.
+- **Answer:** the model gets only the retrieved passages, numbered, plus a short summary of the patient's own readings, and must cite every fact as `[1]`, `[2]`. Answers are checked: citations to non-existent sources are removed, and an answer with no citations gets one chance to add them – otherwise it is **not shown** and the passages themselves are shown instead. The UI turns citations into links and lists the sources under each answer.
+- **Not covered = says so:** if nothing relevant is found, the assistant says it has no verified information and suggests asking the doctor, instead of guessing.
+- **Fixed safety rules (no AI involved):** emergency words or a reading below 54 mg/dl in the question show emergency guidance with the local emergency number (`EMERGENCY_NUMBER`, default 112); questions about medicine doses or changes get a clear "I can't advise on medicine doses – ask your doctor" notice.
+- **Works without a model:** with `LLM_MODEL` empty (or if the AI service is down), answers are built directly from the matching passages, still with sources.
+- **Any OpenAI-compatible provider:** OpenAI, Groq, Together, or a free local model with [Ollama](https://ollama.com) (`LLM_BASE_URL=http://localhost:11434/v1`). No provider SDK – plain `fetch`.
+
+#### 2. Analysis of the patient's readings with lifestyle suggestions
+
+On **Reports** (and for doctors, on each patient's page) a *Personal insights* panel analyses the last 30 days:
+
+| Finding | Rule |
+| --- | --- |
+| Very low / low readings | any reading below 54 / below 70 mg/dl |
+| Very high readings | above 250 mg/dl |
+| High after meals | an after-meal slot averages above 180, or half its readings are above 180 |
+| High fasting readings | morning average above 130 (ADA before-meal target 80–130) |
+| Time in range below goal | under 70% of readings in 70–180 |
+| Average rising / coming down | last 7 days vs the 7 days before, ±10% |
+| Readings vary a lot | coefficient of variation above 36% |
+| Log more regularly | under 2 readings a day, or readings on fewer than half the days |
+| On track | none of the above |
+
+The analysis is rule-based (deterministic and testable). Each finding comes with **lifestyle suggestions** (plate method, walking after dinner, breaking up sitting, sleep, alcohol, 15-15 rule, when to talk to the doctor…), and each suggestion cites the official source it comes from. When a model is configured, a short encouraging note summarising the findings is written by the AI (it may only reword the findings, not add advice) and is labelled as AI-written.
+
+#### 3. Immediate help and doctor alerts
+
+- Every saved reading is checked against the consensus thresholds: **below 54 mg/dl (urgent)**, **below 70**, **above 250**, plus patterns – **3+ lows** (urgent) or **3+ readings above 250** within 7 days.
+- The patient immediately sees a **help dialog**: the 15-15 rule for lows, emergency steps for very lows, ketone and DKA warning signs for very highs – each with its source – and whether their doctor was notified.
+- All of the patient's doctors get the alert **in the app** (an *Alerts* inbox with an unread badge that refreshes every 30 s, alert counts on patient cards, mark as read) and **by email**. Emails are sent by the BullMQ worker with retries when Redis is available, or straight from the API otherwise; without SMTP settings they are logged instead of sent, and every attempt is recorded in `alert_notifications`.
+- Each problem is alerted once (a reading edited to the same value doesn't alert again). Only readings for today or yesterday raise alerts, so back-filling an old diary doesn't page the doctor about the past.
+
+> Sweety's assistant and suggestions give general information from public health sources. They are not medical advice, can't diagnose, and never suggest changing medicines.
 
 ### Doctor role
 
@@ -85,6 +129,7 @@ Beyond the required screens, the frontend is built to be pleasant to use every d
 Sweety/
 ├── server/                 Express API
 │   ├── src/
+│   │   ├── ai/             knowledge base, retrieval (BM25 + embeddings), assistant, safety rules, suggestions
 │   │   ├── cache/          Redis report cache (and an in-memory store for tests)
 │   │   ├── db/             schema.sql, migrate.js, seed.js, pool.js
 │   │   ├── jobs/           BullMQ queue for the daily reminder job, and a script to run it now
@@ -97,10 +142,10 @@ Sweety/
 ├── client/                 React app (Vite)
 │   └── src/
 │       ├── api/            fetch wrapper for the API
-│       ├── components/     ReadingForm, SlotPicker, Logbook, ReportCard, MonthChart, ...
+│       ├── components/     ReadingForm, SlotPicker, Logbook, ReportCard, MonthChart, InsightsPanel, ImmediateHelp, ...
 │       ├── context/        AuthContext (logged-in user), ThemeContext (dark / light)
 │       ├── hooks/          useCountUp (animated numbers)
-│       ├── pages/          Login, Register, Readings, Reports, My doctors, Patients, Patient reports
+│       ├── pages/          Login, Register, Readings, Reports, Assistant, My doctors, Patients, Patient reports, Alerts
 │       └── utils/          slots, dates, client-side validation
 ├── docker/                 Postgres init script (creates the test database)
 ├── docs/screenshots/
@@ -114,6 +159,7 @@ Sweety/
 - Node.js 20 or newer (tested with Node 24 and 26)
 - PostgreSQL 14 or newer – installed locally, **or** Docker
 - Redis 6 or newer – optional, for report caching and the reminder worker (`brew install redis` / `docker compose up -d redis`)
+- An AI model – optional. Any OpenAI-compatible API key, or a free local model: install [Ollama](https://ollama.com), then `ollama pull qwen2.5:7b` and `ollama pull nomic-embed-text`
 
 ### 1. Install
 
@@ -161,6 +207,14 @@ cp .env.example .env
 | `TEST_REDIS_URL` | Redis database for the Redis/BullMQ integration tests (skipped if empty) |
 | `REPORT_CACHE_TTL_SECONDS` | Maximum time a cached report is kept (default 3600) |
 | `REMINDER_CRON` | When the daily reminder job runs, as a cron pattern (default `0 20 * * *`) |
+| `LLM_BASE_URL` | OpenAI-compatible API URL, e.g. `https://api.openai.com/v1` or `http://localhost:11434/v1` (Ollama) |
+| `LLM_API_KEY` | API key for that service (empty for Ollama) |
+| `LLM_MODEL` | Chat model name. Empty = no AI model; the assistant answers from the knowledge base only |
+| `EMBEDDING_MODEL` | Optional embedding model (e.g. `nomic-embed-text`) to add meaning-based search |
+| `LLM_TIMEOUT_MS` | How long to wait for the AI service (default 30000) |
+| `EMERGENCY_NUMBER` | Number shown in emergency guidance (default `112`) |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Email for doctor alerts. Empty `SMTP_HOST` = emails are logged, not sent |
+| `APP_URL` | Web app URL used in alert emails |
 
 Create the tables and add the demo accounts:
 
@@ -194,7 +248,7 @@ The API runs on http://localhost:4000 (health check: `GET /api/health`).
 
 `GET /api/health` also says whether the report cache is on (`"reportCache": "redis"` or `"off"`).
 
-To run the daily reminder job (needs Redis), start the worker in another terminal:
+To run the daily reminder job and send doctor alert emails through the queue (needs Redis), start the worker in another terminal:
 
 ```bash
 cd server
@@ -224,9 +278,9 @@ cd server && npm test   # needs TEST_DATABASE_URL; tables are created automatica
 cd client && npm test
 ```
 
-- Server: 88 tests – validation rules, report date ranges, auth, readings CRUD, the day-grouped logbook, ownership checks, report numbers and low/in-range/high counts, doctor access (sharing, removing access, unassigned patients, role checks, 30-day summaries), the report cache (hit/miss, cleared on add/edit/delete, per user, shared with doctors, still working when Redis is down) and the reminder job (who gets reminded, idempotent re-runs, job processor, API).
+- Server: 162 tests – validation rules, report date ranges, auth, readings CRUD, the day-grouped logbook, ownership checks, report numbers and low/in-range/high counts, doctor access (sharing, removing access, unassigned patients, role checks, 30-day summaries), the report cache (hit/miss, cleared on add/edit/delete, per user, shared with doctors, still working when Redis is down) the reminder job (who gets reminded, idempotent re-runs, job processor, API), doctor alerts (thresholds, patterns, once-only, recent-only, inbox, read state, emails), the knowledge base (every entry complete and linked to an official site), retrieval (right passage first, off-topic questions find nothing), the assistant (library answers, emergency and medicine notices, citation checking and repair, model failure fallback, rate limit – against a mock OpenAI-compatible server, never a real AI service) and the readings analysis.
   - 2 of these use a real Redis server (RedisStore and a BullMQ queue + worker end to end). They run when `TEST_REDIS_URL` is set and are skipped otherwise, so `npm test` works without Redis.
-- Client: 28 tests – the reading form (required fields, range, decimals, future date, live hint, used slots, early duplicate and 4-per-day checks, server errors, edit, delete and prefill), role-based routing, choosing a role at sign up, the Today panel and reminder note, insights, time-in-range maths, doctor triage, date formatting and chart data.
+- Client: 35 tests – the reading form (required fields, range, decimals, future date, live hint, used slots, early duplicate and 4-per-day checks, server errors, edit, delete and prefill), role-based routing, choosing a role at sign up, the Today panel and reminder note, the assistant chat (cited answers, notices, history, errors), the insights panel, the immediate-help dialog, insights, time-in-range maths, doctor triage, date formatting and chart data.
 
 ### Run everything with Docker
 
@@ -268,6 +322,17 @@ All routes except register and login need an `Authorization: Bearer <token>` hea
 | GET | `/api/patients/:patientId` | Doctor: one assigned patient |
 | GET | `/api/patients/:patientId/reports/:type?date=` | Doctor: a patient's report (`daily`, `month-to-date`, `monthly`, `trend`) |
 | GET | `/api/reminders` | Patient: entries written by the daily reminder job (newest first) |
+| GET | `/api/assistant/status` | Assistant mode (`ai` / `library`), retrieval (`keyword` / `hybrid`), number of sources, suggested questions |
+| POST | `/api/assistant/chat` | `{ message, history }` → `{ answer, sources, mode, notice }` (20 per minute per user) |
+| GET | `/api/insights?days=30` | Patient: findings and cited lifestyle suggestions from my readings |
+| GET | `/api/insights/coach` | Patient: short AI-written note about the findings |
+| GET | `/api/patients/:patientId/insights` | Doctor: the same insights for an assigned patient |
+| GET | `/api/alerts?unread=true` | Doctor: alerts about my patients, with unread count |
+| GET | `/api/alerts/unread-count` | Doctor: number of unread alerts |
+| POST | `/api/alerts/:id/read`, `/api/alerts/read-all` | Doctor: mark alerts as read |
+| GET | `/api/alerts/mine` | Patient: my recent alerts |
+
+Saving a reading (`POST`/`PUT /api/readings`) also returns `alerts`, `doctorsNotified` and `help` (immediate-help steps with sources) when the reading is risky.
 
 Slot values: `morning_fasting`, `after_breakfast`, `after_lunch`, `after_dinner`.
 
@@ -301,7 +366,9 @@ Example report response:
 | Mobile ![Mobile](docs/screenshots/07-mobile-reports.png) | Choosing a role at sign up ![Sign up](docs/screenshots/08-signup-role.png) |
 | Patient: My doctors ![My doctors](docs/screenshots/09-my-doctors.png) | Doctor: My patients ![Patients](docs/screenshots/10-doctor-patients.png) |
 | Doctor: a patient's reports ![Patient reports](docs/screenshots/11-doctor-patient-reports.png) | Light theme ![Light theme](docs/screenshots/12-light-theme.png) |
-| Mobile logbook ![Mobile logbook](docs/screenshots/13-mobile-logbook.png) | |
+| Mobile logbook ![Mobile logbook](docs/screenshots/13-mobile-logbook.png) | Assistant with cited answer ![Assistant](docs/screenshots/14-assistant.png) |
+| Immediate help after a very low reading ![Immediate help](docs/screenshots/15-immediate-help.png) | Personal insights and suggestions ![Insights](docs/screenshots/16-insights.png) |
+| Doctor: alerts inbox ![Doctor alerts](docs/screenshots/17-doctor-alerts.png) | |
 
 ## Notes
 
@@ -319,6 +386,8 @@ Example report response:
 - **Doctor access is given by the patient.** The patient adds the doctor by email, rather than a doctor adding patients, so nobody can see a patient's data without the patient's consent. The doctor must already have a doctor account. A patient can share with several doctors and a doctor can have many patients.
 - **Doctors are read-only** and can only see reports (not edit readings). The role is chosen at sign up and can't be changed later. The role is stored in the login token, so if a user's role were changed in the database they would need to log in again.
 - **Low / in range / high** use 70 and 180 mg/dl as cut-offs (70 and 180 count as in range). The insight compares the month-to-date average with the previous month's average.
+- **AI answers are only as good as the library.** The assistant deliberately says "I don't know" for anything outside the 34 passages. Thresholds and suggestions follow the cited guidance for most non-pregnant adults; they are not personalised clinical targets.
+- **Small local models** sometimes forget to cite; the assistant then asks once more and otherwise shows the source passages instead, so an uncited answer is never presented as verified.
 - **Reminders** are logged, not sent: the spec asks for a "reminder log", so the job records who is missing which readings. Sending them (email, push) would be the next step. The job covers *all* patients, including ones who have never logged a reading.
 - **Caching** uses the resolved date in the key, so the default "today" report naturally moves to a new key at midnight.
 - The green / amber / red colours (below 70, above 180) and the dashed chart lines are only visual hints, not medical advice.
@@ -333,5 +402,8 @@ Example report response:
 - Doctor role: invitations by email (so a patient can invite a doctor who isn't signed up yet), notes from the doctor on a report, and an admin who verifies doctor accounts.
 - End-to-end tests with Playwright and a GitHub Actions workflow to run all tests on every push.
 - Send the reminders for real (email or push notification) instead of only logging them, with a per-patient reminder time and an opt-out.
+- Grow the knowledge base (pregnancy, children, foot care, eye checks…) with a review step by a clinician, and track which questions get "not covered" to decide what to add.
+- Real-time alerts to the doctor (WebSocket / push notifications) instead of 30-second polling, plus SMS for urgent alerts.
+- Evaluate answer quality automatically: a fixed set of questions with expected sources, run on every change.
 - Cache the doctor's patient list too, and add metrics for cache hit rate and job runs.
 - Show readings as cards on small screens instead of a table.
