@@ -50,7 +50,7 @@ async function listPatients(doctorId) {
   const since = addDays(todayInTimeZone(config.timeZone), -29);
   const { rows } = await pool.query(
     `SELECT u.id, u.name, u.email, dp.created_at AS assigned_at,
-            s.last_reading_date, s.recent_count, s.recent_average, s.recent_in_range,
+            s.last_reading_date, s.recent_count, s.recent_average, s.recent_in_range, s.recent_very_lows,
             (SELECT COUNT(*)::int FROM alerts al
               WHERE al.patient_id = u.id
                 AND NOT EXISTS (SELECT 1 FROM alert_reads ar WHERE ar.alert_id = al.id AND ar.doctor_id = $1)
@@ -62,7 +62,8 @@ async function listPatients(doctorId) {
                 COUNT(*) FILTER (WHERE r.reading_date >= $2)::int            AS recent_count,
                 ROUND(AVG(r.value) FILTER (WHERE r.reading_date >= $2), 1)   AS recent_average,
                 COUNT(*) FILTER (WHERE r.reading_date >= $2
-                                   AND r.value BETWEEN $3 AND $4)::int       AS recent_in_range
+                                   AND r.value BETWEEN $3 AND $4)::int       AS recent_in_range,
+                COUNT(*) FILTER (WHERE r.reading_date >= $2 AND r.value < 54)::int AS recent_very_lows
            FROM readings r
           WHERE r.user_id = u.id
        ) s ON TRUE

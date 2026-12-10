@@ -99,7 +99,8 @@ function analyze(readings, { days = 30, today }) {
       level: 'urgent',
       title: `${veryLow} very low reading${veryLow > 1 ? 's' : ''} (below ${VERY_LOW} mg/dl)`,
       detail: `${low} reading${low > 1 ? 's were' : ' was'} below ${LOW} mg/dl in the last ${days} days, including ${veryLow} below ${VERY_LOW}. Please discuss these with your doctor.`,
-      suggestions: [...SUGGESTIONS.veryLows, ...SUGGESTIONS.lows],
+      // The two most important low-treatment tips plus the level 2 advice; the full list would be too long
+      suggestions: [...SUGGESTIONS.veryLows, SUGGESTIONS.lows[0], SUGGESTIONS.lows[4]],
     });
   } else if (low > 0) {
     findings.push({

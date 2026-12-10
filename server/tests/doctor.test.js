@@ -89,6 +89,7 @@ describe('doctor role', () => {
         recent_count: 2,
         recent_average: 170,
         recent_in_range: 1,
+        recent_very_lows: 0,
       });
     });
 
