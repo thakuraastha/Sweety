@@ -48,13 +48,19 @@ Sweety is a small web app where a diabetes patient can record up to 4 blood gluc
 - Doctors have **read-only** access: they cannot add, edit or delete readings, and they get a 404 for any patient who has not shared with them.
 - Patients cannot open doctor pages and doctors cannot open patient pages – this is checked on the server (403), and the client redirects each role to its own home page.
 
-### Design
+### Design and UX extras
 
-- Dark navy theme with a steel blue accent, plus a light theme (toggle in the navbar, remembered per browser, applied before the page paints so it never flashes)
-- Inter font (bundled with the app, no external requests), large light-weight headings, glassy cards and a blurred sticky navbar
-- A "Today" overview on the readings page that shows which of the 4 slots are still missing
-- Report cards lead with the average as a large figure; the chart, badges and inputs follow the active theme
-- Responsive down to phone size, keyboard focus rings, and animations turned off for users who prefer reduced motion
+Beyond the required screens, the frontend is built to be pleasant to use every day:
+
+- **Logbook view** – readings are shown one row per day with a column per slot, like a paper glucose diary. Click a value to edit it, or an empty cell to add that exact reading. Paginated by day (`GET /api/readings/days`), so a day is never split across pages.
+- **Slot picker** – four cards instead of a dropdown. Each shows whether that slot is already logged for the chosen date, so duplicates and full days are caught *before* the request (the server still enforces every rule).
+- **Live hint** – while typing a value, a small "Low / In range / High" tag appears inside the input.
+- **Today panel** – shows which of today's 4 slots are done; an empty slot is one click away from being filled in.
+- **Undo** – deleting a reading shows a toast with an Undo button instead of a blocking confirm dialog.
+- **Reports** – each card leads with the average and a time-in-range bar (% low / in range / high), plus a one-line insight comparing this month with last month. The chart has a shaded 70–180 mg/dl band, lines you can switch on/off, and a daily-average view. A date stepper (‹ ›, Today) makes moving between days quick.
+- **Doctor dashboard** – patient cards with 30-day average, % in range and reading count, and a status tag (On track / Watch / Needs attention) so the doctor knows who to look at first.
+- **Look and feel** – deep navy and steel-blue-to-aqua palette, Inter with serif italic accents, a floating glass navbar, gradient-edged cards and a soft drifting glow. Dark and light themes (remembered per browser and applied before the first paint, so no flash).
+- **Quality details** – loading skeletons, animated figures, responsive layouts (the logbook turns into day cards on phones), visible keyboard focus, a skip link, ARIA labels on custom controls, and no animation for users who prefer reduced motion. Fonts are bundled with the app, so there are no external requests.
 
 ## Project structure
 
@@ -182,8 +188,8 @@ cd server && npm test   # needs TEST_DATABASE_URL; tables are created automatica
 cd client && npm test
 ```
 
-- Server: 69 tests – validation rules, report date ranges, auth, readings CRUD, ownership checks, report numbers, and doctor access (sharing, removing access, unassigned patients, role checks).
-- Client: 17 tests – the reading form (required fields, range, decimals, future date, server errors, edit mode), role-based routing, choosing a role at sign up, date formatting and chart data.
+- Server: 74 tests – validation rules, report date ranges, auth, readings CRUD, the day-grouped logbook, ownership checks, report numbers and low/in-range/high counts, and doctor access (sharing, removing access, unassigned patients, role checks, 30-day summaries).
+- Client: 27 tests – the reading form (required fields, range, decimals, future date, live hint, used slots, early duplicate and 4-per-day checks, server errors, edit, delete and prefill), role-based routing, choosing a role at sign up, insights, time-in-range maths, doctor triage, date formatting and chart data.
 
 ### Run everything with Docker
 
@@ -208,6 +214,7 @@ All routes except register and login need an `Authorization: Bearer <token>` hea
 | POST | `/api/auth/login` | `{ email, password }` → `{ user, token }` |
 | GET | `/api/auth/me` | The logged-in user |
 | GET | `/api/readings?page=1&limit=20&from=&to=` | List readings (newest first) with pagination |
+| GET | `/api/readings/days?page=1&limit=7` | Readings grouped by day (newest first), paginated by day, with each day's average |
 | GET | `/api/readings/:id` | One reading |
 | POST | `/api/readings` | `{ date: 'YYYY-MM-DD', slot, value }` |
 | PUT | `/api/readings/:id` | Update a reading (same body as POST) |
@@ -219,7 +226,7 @@ All routes except register and login need an `Authorization: Bearer <token>` hea
 | GET | `/api/doctors` | Patient: doctors who can see my reports |
 | POST | `/api/doctors` | Patient: `{ email }` – share my reports with this doctor |
 | DELETE | `/api/doctors/:doctorId` | Patient: stop sharing with this doctor |
-| GET | `/api/patients` | Doctor: patients who shared with me (with last reading date) |
+| GET | `/api/patients` | Doctor: patients who shared with me, with last reading date and a 30-day summary (count, average, readings in range) |
 | GET | `/api/patients/:patientId` | Doctor: one assigned patient |
 | GET | `/api/patients/:patientId/reports/:type?date=` | Doctor: a patient's report (`daily`, `month-to-date`, `monthly`, `trend`) |
 
@@ -233,7 +240,13 @@ Example report response:
 {
   "type": "month-to-date",
   "range": { "from": "2026-10-01", "to": "2026-10-15" },
-  "stats": { "count": 4, "highest": 180, "lowest": 100, "average": 132.8 }
+  "stats": {
+    "count": 4,
+    "highest": 180,
+    "lowest": 100,
+    "average": 132.8,
+    "ranges": { "low": 0, "inRange": 4, "high": 0 }
+  }
 }
 ```
 
@@ -247,6 +260,7 @@ Example report response:
 | Mobile ![Mobile](docs/screenshots/07-mobile-reports.png) | Choosing a role at sign up ![Sign up](docs/screenshots/08-signup-role.png) |
 | Patient: My doctors ![My doctors](docs/screenshots/09-my-doctors.png) | Doctor: My patients ![Patients](docs/screenshots/10-doctor-patients.png) |
 | Doctor: a patient's reports ![Patient reports](docs/screenshots/11-doctor-patient-reports.png) | Light theme ![Light theme](docs/screenshots/12-light-theme.png) |
+| Mobile logbook ![Mobile logbook](docs/screenshots/13-mobile-logbook.png) | |
 
 ## Notes
 
@@ -263,6 +277,7 @@ Example report response:
 - I used `bcryptjs`, a pure JavaScript version of bcrypt. It produces the same bcrypt hashes but doesn't need native build tools, which makes installing easier on any machine.
 - **Doctor access is given by the patient.** The patient adds the doctor by email, rather than a doctor adding patients, so nobody can see a patient's data without the patient's consent. The doctor must already have a doctor account. A patient can share with several doctors and a doctor can have many patients.
 - **Doctors are read-only** and can only see reports (not edit readings). The role is chosen at sign up and can't be changed later. The role is stored in the login token, so if a user's role were changed in the database they would need to log in again.
+- **Low / in range / high** use 70 and 180 mg/dl as cut-offs (70 and 180 count as in range). The insight compares the month-to-date average with the previous month's average.
 - The green / amber / red colours (below 70, above 180) and the dashed chart lines are only visual hints, not medical advice.
 
 ### What I'd improve with more time
