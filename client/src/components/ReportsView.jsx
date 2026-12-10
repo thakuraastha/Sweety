@@ -12,7 +12,7 @@ const MonthChart = lazy(() => import('./MonthChart'));
 // Date picker + insight + daily, month-to-date and monthly reports + chart.
 // `fetchReport(type, date)` loads one report, so the same view works for a
 // patient's own reports and for a doctor looking at a patient's reports.
-export default function ReportsView({ eyebrow, title, accent, subtitle, fetchReport }) {
+export default function ReportsView({ eyebrow, title, accent, subtitle, fetchReport, children }) {
   const today = todayString();
   const [date, setDate] = useState(today);
   const [data, setData] = useState(null);
@@ -110,6 +110,8 @@ export default function ReportsView({ eyebrow, title, accent, subtitle, fetchRep
           <MonthChart trend={data.trend} />
         </Suspense>
       )}
+
+      {children}
     </div>
   );
 }
