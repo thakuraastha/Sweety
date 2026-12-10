@@ -77,4 +77,19 @@ export const api = {
   listPatients: () => request('/patients'),
   getPatient: (patientId) => request(`/patients/${patientId}`),
   getPatientReport: (patientId, type, date) => request(`/patients/${patientId}/reports/${type}?date=${date}`),
+  getPatientInsights: (patientId) => request(`/patients/${patientId}/insights`),
+
+  // AI assistant (answers from verified, cited sources)
+  assistantStatus: () => request('/assistant/status'),
+  askAssistant: (message, history) => request('/assistant/chat', { method: 'POST', body: { message, history } }),
+
+  // Patient: findings and lifestyle suggestions from my readings
+  getInsights: (days = 30) => request(`/insights?days=${days}`),
+  getCoachNote: () => request('/insights/coach'),
+
+  // Doctor: alerts about my patients
+  listAlerts: ({ unread = false } = {}) => request(`/alerts${unread ? '?unread=true' : ''}`),
+  alertCount: () => request('/alerts/unread-count'),
+  markAlertRead: (id) => request(`/alerts/${id}/read`, { method: 'POST' }),
+  markAllAlertsRead: () => request('/alerts/read-all', { method: 'POST' }),
 };

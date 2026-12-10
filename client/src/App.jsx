@@ -8,6 +8,8 @@ import ReportsPage from './pages/ReportsPage';
 import DoctorsPage from './pages/DoctorsPage';
 import PatientsPage from './pages/PatientsPage';
 import PatientReportsPage from './pages/PatientReportsPage';
+import AssistantPage from './pages/AssistantPage';
+import AlertsPage from './pages/AlertsPage';
 
 export default function App() {
   return (
@@ -27,7 +29,12 @@ export default function App() {
             <Route path="/doctors" element={<DoctorsPage />} />
           </Route>
 
+          <Route element={<ProtectedRoute />}>
+            <Route path="/assistant" element={<AssistantPage />} />
+          </Route>
+
           <Route element={<ProtectedRoute role="doctor" />}>
+            <Route path="/alerts" element={<AlertsPage />} />
             <Route path="/patients" element={<PatientsPage />} />
             <Route path="/patients/:patientId" element={<PatientReportsPage />} />
           </Route>
