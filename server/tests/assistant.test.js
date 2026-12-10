@@ -62,7 +62,7 @@ describe('retrieval', () => {
     expect(passages[0].entry.id).toBe(id);
   });
 
-  test.each(['what is the capital of France', 'write me a poem about cats'])('"%s" finds nothing', async (q) => {
+  test.each(['what is the capital of France', 'write me a poem about cats', 'who won the cricket world cup', 'how do I fix my car'])('"%s" finds nothing', async (q) => {
     expect(await retrieve(q)).toEqual([]);
   });
 });

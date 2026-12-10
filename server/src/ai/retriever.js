@@ -2,13 +2,15 @@
 // Always uses BM25 keyword search. If EMBEDDING_MODEL is set, it also ranks passages by meaning
 // (embeddings) and merges both rankings with reciprocal rank fusion.
 const Bm25Index = require('./bm25');
-const { expandQuery } = require('./text');
+const { expandQuery, isOnTopic } = require('./text');
 const llm = require('./llmClient');
 const { entries } = require('./knowledgeBase');
 
 // Below this keyword score a passage isn't considered relevant (unless embeddings agree).
 const MIN_KEYWORD_SCORE = 2.5;
 const MIN_SIMILARITY = 0.6;
+// With embeddings on, a keyword match also needs at least this similarity in meaning.
+const MIN_SIMILARITY_WITH_KEYWORDS = 0.45;
 const SYNONYM_WEIGHT = 0.5;
 
 // Title and keywords count extra by repeating them in the indexed text.
@@ -59,13 +61,18 @@ async function vectorSearch(query) {
  * An empty list means the knowledge base doesn't cover the question.
  */
 async function retrieve(query, { limit = 4 } = {}) {
+  if (!isOnTopic(query)) return [];
   const keyword = keywordSearch(query);
   const vector = await vectorSearch(query);
 
   const keywordScore = new Map(keyword.map((r) => [r.id, r.score]));
   const similarity = new Map((vector || []).map((r) => [r.id, r.similarity]));
-  const relevant = (id) =>
-    (keywordScore.get(id) || 0) >= MIN_KEYWORD_SCORE || (similarity.get(id) || 0) >= MIN_SIMILARITY;
+  const relevant = (id) => {
+    const sim = similarity.get(id);
+    if (sim !== undefined && sim >= MIN_SIMILARITY) return true;
+    const keywordMatch = (keywordScore.get(id) || 0) >= MIN_KEYWORD_SCORE;
+    return keywordMatch && (sim === undefined || sim >= MIN_SIMILARITY_WITH_KEYWORDS);
+  };
 
   // Reciprocal rank fusion: 1 / (60 + rank) summed over both rankings
   const fused = new Map();

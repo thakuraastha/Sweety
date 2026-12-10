@@ -70,7 +70,7 @@ const entries = [
     title: 'Treating a low: the 15-15 rule',
     organisation: ORG.cdc,
     url: URL.cdcLowTreat,
-    keywords: ['low', 'low sugar', 'sugar low', 'treat', 'treatment', '15-15', 'rule', 'carbs', 'juice', 'glucose tablets', 'hypo', 'fix'],
+    keywords: ['low', 'low sugar', 'sugar low', 'treat', 'treatment', '15-15', 'rule', 'carbs', 'juice', 'glucose tablets', 'hypo'],
     summary:
       'If you are below 70 mg/dl, have 15 grams of carbohydrate, wait 15 minutes and check again; repeat until you are back in range, then eat a snack or meal with protein and carbs.',
     text:

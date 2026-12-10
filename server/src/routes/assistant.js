@@ -25,7 +25,7 @@ router.get('/status', (req, res) => {
     mode: llm.isChatEnabled() ? 'ai' : 'library',
     retrieval: llm.isEmbeddingEnabled() ? 'hybrid' : 'keyword',
     sources: entries.length,
-    organisations: [...new Set(entries.map((e) => e.organisation))],
+    organisations: [...new Set(entries.map((e) => e.organisation.replace(/ \(Standards of Care.*\)$/, '')))],
     suggestedQuestions: SUGGESTED_QUESTIONS,
     emergencyNumber: config.emergencyNumber,
   });

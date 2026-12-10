@@ -86,4 +86,23 @@ function expandQuery(text) {
   return { tokens, synonyms: extra.filter((t) => !tokens.includes(t)) };
 }
 
-module.exports = { tokenize, expandQuery, stem, STOP_WORDS };
+// A question must mention at least one of these (after stemming) to be searched at all.
+// This stops unrelated questions ("who won the cricket world cup?") from matching a passage by chance.
+const DOMAIN_TERMS = new Set(
+  `glucose sugar sugars diabetes diabetic insulin a1c hba1c hypo hypoglycemia hypoglycaemia hyper hyperglycemia
+  hyperglycaemia low high reading readings level levels mg dl bg blood meter cgm test check monitor log
+  meal meals eat eating food foods diet carb carbs carbohydrate carbohydrates fruit juice rice bread snack
+  breakfast lunch dinner plate vegetables protein fiber sweet sweets soda drink drinks drinking alcohol beer wine
+  exercise exercising activity active walk walking workout gym sport fitness sitting sleep sleeping tired
+  stress stressed anxiety depression mood weight lose fat obese overweight sick illness ill flu fever cold
+  vomiting ketone ketones dka ketoacidosis symptom symptoms sign signs shaky dizzy sweating thirsty thirst
+  urination confused confusion faint fainting unconscious seizure glucagon emergency doctor medicine medicines
+  medication pills target range normal morning fasting dawn somogyi prevent prevention type pregnant
+  healthy lifestyle tip tips`.split(/\s+/).map(stem)
+);
+
+function isOnTopic(text) {
+  return tokenize(text).some((t) => DOMAIN_TERMS.has(t)) || /\d{2,3}\s*mg/.test(String(text).toLowerCase());
+}
+
+module.exports = { tokenize, expandQuery, stem, isOnTopic, STOP_WORDS };
