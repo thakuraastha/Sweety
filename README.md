@@ -2,7 +2,7 @@
 
 Sweety is a small web app where a diabetes patient can record up to 4 blood glucose readings a day and look at daily and monthly reports.
 
-- **Backend:** Node.js, Express, PostgreSQL (`pg`, plain SQL)
+- **Backend:** Node.js, Express, PostgreSQL (`pg`, plain SQL), Redis (ioredis) and BullMQ
 - **Frontend:** React (Vite), React Router, Recharts
 - **Auth:** bcrypt password hashing + JWT
 - **Tests:** Jest + Supertest (API), Vitest + React Testing Library (client)
@@ -32,13 +32,30 @@ Sweety is a small web app where a diabetes patient can record up to 4 blood gluc
   - **Month-to-date** – 1st of the month to the selected date
   - **Monthly** – the whole previous month
 
-**Bonus (done)**
+**Bonus (all done)**
 
-- Pagination on `GET /api/readings?page=1&limit=20`
-- Line chart of the month's readings (one line per slot)
-- `docker-compose.yml` that starts PostgreSQL, the API and the client
-- Frontend tests for the reading form with React Testing Library
+- Pagination on `GET /api/readings?page=1&limit=20` (and a day-based version for the logbook)
+- Line chart of the month's readings (one line per slot, or the daily average)
+- `docker-compose.yml` that starts PostgreSQL, Redis, the API, the reminder worker and the client
+- Frontend tests with React Testing Library (reading form, routing, sign up, Today panel)
+- **Redis caching of reports**, cleared when a reading changes – see below
+- **BullMQ background job**: a daily reminder log for patients with fewer than 4 readings – see below
 - **Doctor role** – see below
+
+### Report caching (Redis)
+
+- Every report response (daily, month-to-date, monthly, chart data) is cached in Redis per user, report type and date. Doctors viewing a patient's report use the same cache entry.
+- When a patient adds, edits or deletes a reading, **all** of that patient's cached reports are removed at once (each user's cache keys are tracked in a Redis set), so a report is never stale. Entries also expire after `REPORT_CACHE_TTL_SECONDS` as a safety net.
+- Responses carry an `X-Cache: HIT | MISS | OFF` header, which makes it easy to see the cache working.
+- Redis is optional. Without `REDIS_URL`, or if Redis goes down, the API answers from the database (`X-Cache: OFF`) instead of failing; commands fail fast instead of queueing while Redis is unreachable.
+
+### Daily reminder job (BullMQ)
+
+- A separate worker process (`npm run worker`) registers a repeating BullMQ job that runs every day at `REMINDER_CRON` (default `0 20 * * *` = 20:00) in `APP_TIMEZONE`. Restarting the worker never creates a second schedule.
+- The job finds every patient with fewer than 4 readings that day and writes one row per patient to `reminder_logs` (date, how many readings, which slots are missing, and a message), e.g. *"Ravi, you have 2 of 4 readings for 8 Dec 2026. Missing: After breakfast, After dinner."* Running it twice for the same day updates the row instead of duplicating it. Doctors are never reminded.
+- Patients see their latest reminder at the bottom of the Today panel; the full history is at `GET /api/reminders`.
+- To run the job immediately instead of waiting for the evening: `npm run reminders:run` (today) or `npm run reminders:run -- 2026-12-09` (a given date). It waits for the worker and prints the result.
+- The seed script also writes a week of reminder history, so the feature is visible straight away.
 
 ### Doctor role
 
@@ -68,17 +85,21 @@ Beyond the required screens, the frontend is built to be pleasant to use every d
 Sweety/
 ├── server/                 Express API
 │   ├── src/
+│   │   ├── cache/          Redis report cache (and an in-memory store for tests)
 │   │   ├── db/             schema.sql, migrate.js, seed.js, pool.js
+│   │   ├── jobs/           BullMQ queue for the daily reminder job, and a script to run it now
 │   │   ├── middleware/     auth (JWT) and error handling
-│   │   ├── routes/         auth, readings, reports, doctors (patient side), patients (doctor side)
+│   │   ├── routes/         auth, readings, reports, reminders, doctors (patient side), patients (doctor side)
 │   │   ├── services/       database queries and business rules
-│   │   └── utils/          validation, date helpers, slots
+│   │   ├── utils/          validation, date helpers, slots
+│   │   └── worker.js       background worker process (npm run worker)
 │   └── tests/              Jest + Supertest tests
 ├── client/                 React app (Vite)
 │   └── src/
 │       ├── api/            fetch wrapper for the API
-│       ├── components/     ReadingForm, ReadingsTable, ReportCard, MonthChart, ...
-│       ├── context/        AuthContext (logged-in user)
+│       ├── components/     ReadingForm, SlotPicker, Logbook, ReportCard, MonthChart, ...
+│       ├── context/        AuthContext (logged-in user), ThemeContext (dark / light)
+│       ├── hooks/          useCountUp (animated numbers)
 │       ├── pages/          Login, Register, Readings, Reports, My doctors, Patients, Patient reports
 │       └── utils/          slots, dates, client-side validation
 ├── docker/                 Postgres init script (creates the test database)
@@ -92,6 +113,7 @@ Sweety/
 
 - Node.js 20 or newer (tested with Node 24 and 26)
 - PostgreSQL 14 or newer – installed locally, **or** Docker
+- Redis 6 or newer – optional, for report caching and the reminder worker (`brew install redis` / `docker compose up -d redis`)
 
 ### 1. Install
 
@@ -135,6 +157,10 @@ cp .env.example .env
 | `JWT_EXPIRES_IN` | How long a login lasts (e.g. `7d`) |
 | `CLIENT_ORIGIN` | Frontend URL allowed by CORS |
 | `APP_TIMEZONE` | Time zone used to decide what "today" is (e.g. `Asia/Kolkata`) |
+| `REDIS_URL` | Redis connection (optional). Empty = no report cache and no reminder worker |
+| `TEST_REDIS_URL` | Redis database for the Redis/BullMQ integration tests (skipped if empty) |
+| `REPORT_CACHE_TTL_SECONDS` | Maximum time a cached report is kept (default 3600) |
+| `REMINDER_CRON` | When the daily reminder job runs, as a cron pattern (default `0 20 * * *`) |
 
 Create the tables and add the demo accounts:
 
@@ -166,6 +192,16 @@ The API runs on http://localhost:4000 (health check: `GET /api/health`).
 
 > Port 5000 is not used because macOS uses it for AirPlay.
 
+`GET /api/health` also says whether the report cache is on (`"reportCache": "redis"` or `"off"`).
+
+To run the daily reminder job (needs Redis), start the worker in another terminal:
+
+```bash
+cd server
+npm run worker            # keeps running and fires the job every day at REMINDER_CRON
+npm run reminders:run     # optional: run the job right now and print the result
+```
+
 ### 4. Run the client
 
 ```bash
@@ -188,8 +224,9 @@ cd server && npm test   # needs TEST_DATABASE_URL; tables are created automatica
 cd client && npm test
 ```
 
-- Server: 74 tests – validation rules, report date ranges, auth, readings CRUD, the day-grouped logbook, ownership checks, report numbers and low/in-range/high counts, and doctor access (sharing, removing access, unassigned patients, role checks, 30-day summaries).
-- Client: 27 tests – the reading form (required fields, range, decimals, future date, live hint, used slots, early duplicate and 4-per-day checks, server errors, edit, delete and prefill), role-based routing, choosing a role at sign up, insights, time-in-range maths, doctor triage, date formatting and chart data.
+- Server: 88 tests – validation rules, report date ranges, auth, readings CRUD, the day-grouped logbook, ownership checks, report numbers and low/in-range/high counts, doctor access (sharing, removing access, unassigned patients, role checks, 30-day summaries), the report cache (hit/miss, cleared on add/edit/delete, per user, shared with doctors, still working when Redis is down) and the reminder job (who gets reminded, idempotent re-runs, job processor, API).
+  - 2 of these use a real Redis server (RedisStore and a BullMQ queue + worker end to end). They run when `TEST_REDIS_URL` is set and are skipped otherwise, so `npm test` works without Redis.
+- Client: 28 tests – the reading form (required fields, range, decimals, future date, live hint, used slots, early duplicate and 4-per-day checks, server errors, edit, delete and prefill), role-based routing, choosing a role at sign up, the Today panel and reminder note, insights, time-in-range maths, doctor triage, date formatting and chart data.
 
 ### Run everything with Docker
 
@@ -200,8 +237,9 @@ docker compose exec server npm run db:seed   # optional demo data
 
 - App: http://localhost:8080
 - API: http://localhost:4000/api/health
+- The `worker` service runs the daily reminder job; trigger it now with `docker compose exec server npm run reminders:run`.
 
-If a port is already in use you can change it, e.g. `DB_PORT=5433 API_PORT=4001 WEB_PORT=8081 docker compose up --build`.
+If a port is already in use you can change it, e.g. `DB_PORT=5433 REDIS_PORT=6380 API_PORT=4001 WEB_PORT=8081 docker compose up --build`.
 
 ## API
 
@@ -229,8 +267,11 @@ All routes except register and login need an `Authorization: Bearer <token>` hea
 | GET | `/api/patients` | Doctor: patients who shared with me, with last reading date and a 30-day summary (count, average, readings in range) |
 | GET | `/api/patients/:patientId` | Doctor: one assigned patient |
 | GET | `/api/patients/:patientId/reports/:type?date=` | Doctor: a patient's report (`daily`, `month-to-date`, `monthly`, `trend`) |
+| GET | `/api/reminders` | Patient: entries written by the daily reminder job (newest first) |
 
 Slot values: `morning_fasting`, `after_breakfast`, `after_lunch`, `after_dinner`.
+
+Report responses include an `X-Cache` header (`HIT`, `MISS` or `OFF`).
 
 Errors are returned as `{ "error": "message", "errors": { "field": "message" } }` with status 400 (validation), 401 (not logged in), 403 (wrong role), 404 (not found / not yours) or 409 (duplicate slot, 4 per day, email taken, doctor already added).
 
@@ -278,6 +319,8 @@ Example report response:
 - **Doctor access is given by the patient.** The patient adds the doctor by email, rather than a doctor adding patients, so nobody can see a patient's data without the patient's consent. The doctor must already have a doctor account. A patient can share with several doctors and a doctor can have many patients.
 - **Doctors are read-only** and can only see reports (not edit readings). The role is chosen at sign up and can't be changed later. The role is stored in the login token, so if a user's role were changed in the database they would need to log in again.
 - **Low / in range / high** use 70 and 180 mg/dl as cut-offs (70 and 180 count as in range). The insight compares the month-to-date average with the previous month's average.
+- **Reminders** are logged, not sent: the spec asks for a "reminder log", so the job records who is missing which readings. Sending them (email, push) would be the next step. The job covers *all* patients, including ones who have never logged a reading.
+- **Caching** uses the resolved date in the key, so the default "today" report naturally moves to a new key at midnight.
 - The green / amber / red colours (below 70, above 180) and the dashed chart lines are only visual hints, not medical advice.
 
 ### What I'd improve with more time
@@ -289,5 +332,6 @@ Example report response:
 - Filters on the readings list (by date range or slot) and CSV export for doctors.
 - Doctor role: invitations by email (so a patient can invite a doctor who isn't signed up yet), notes from the doctor on a report, and an admin who verifies doctor accounts.
 - End-to-end tests with Playwright and a GitHub Actions workflow to run all tests on every push.
-- The remaining bonus tasks: Redis caching for reports and a BullMQ reminder job.
+- Send the reminders for real (email or push notification) instead of only logging them, with a per-patient reminder time and an opt-out.
+- Cache the doctor's patient list too, and add metrics for cache hit rate and job runs.
 - Show readings as cards on small screens instead of a table.
