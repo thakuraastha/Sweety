@@ -48,6 +48,14 @@ Sweety is a small web app where a diabetes patient can record up to 4 blood gluc
 - Doctors have **read-only** access: they cannot add, edit or delete readings, and they get a 404 for any patient who has not shared with them.
 - Patients cannot open doctor pages and doctors cannot open patient pages – this is checked on the server (403), and the client redirects each role to its own home page.
 
+### Design
+
+- Dark navy theme with a steel blue accent, plus a light theme (toggle in the navbar, remembered per browser, applied before the page paints so it never flashes)
+- Inter font (bundled with the app, no external requests), large light-weight headings, glassy cards and a blurred sticky navbar
+- A "Today" overview on the readings page that shows which of the 4 slots are still missing
+- Report cards lead with the average as a large figure; the chart, badges and inputs follow the active theme
+- Responsive down to phone size, keyboard focus rings, and animations turned off for users who prefer reduced motion
+
 ## Project structure
 
 ```
@@ -238,7 +246,7 @@ Example report response:
 | Reports and chart ![Reports](docs/screenshots/05-reports.png) | Empty state ![Empty state](docs/screenshots/06-empty-state.png) |
 | Mobile ![Mobile](docs/screenshots/07-mobile-reports.png) | Choosing a role at sign up ![Sign up](docs/screenshots/08-signup-role.png) |
 | Patient: My doctors ![My doctors](docs/screenshots/09-my-doctors.png) | Doctor: My patients ![Patients](docs/screenshots/10-doctor-patients.png) |
-| Doctor: a patient's reports ![Patient reports](docs/screenshots/11-doctor-patient-reports.png) | |
+| Doctor: a patient's reports ![Patient reports](docs/screenshots/11-doctor-patient-reports.png) | Light theme ![Light theme](docs/screenshots/12-light-theme.png) |
 
 ## Notes
 
