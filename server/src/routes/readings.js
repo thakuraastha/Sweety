@@ -2,6 +2,7 @@ const express = require('express');
 const { requireAuth, requireRole } = require('../middleware/auth');
 const readingService = require('../services/readingService');
 const alertService = require('../services/alertService');
+const { helpFor } = require('../ai/suggestions');
 const { validateReading } = require('../utils/readingValidation');
 const { isValidDateString, todayInTimeZone } = require('../utils/dates');
 const assertValid = require('../utils/validate');
@@ -37,10 +38,11 @@ function parseOptionalDate(raw, name) {
 // stop the reading from being saved, so errors are logged and an empty result is returned.
 async function checkForAlerts(userId, reading) {
   try {
-    return await alertService.evaluateReading(userId, reading);
+    const result = await alertService.evaluateReading(userId, reading);
+    return { ...result, help: helpFor(result.alerts) };
   } catch (err) {
     if (process.env.NODE_ENV !== 'test') console.error('Alert check failed:', err.message);
-    return { alerts: [], doctorsNotified: 0 };
+    return { alerts: [], doctorsNotified: 0, help: [] };
   }
 }
 
