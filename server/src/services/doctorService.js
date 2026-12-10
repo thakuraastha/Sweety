@@ -1,5 +1,8 @@
 const pool = require('../db/pool');
 const HttpError = require('../utils/httpError');
+const config = require('../config');
+const { addDays, todayInTimeZone } = require('../utils/dates');
+const { LOW_BELOW, HIGH_ABOVE } = require('../utils/ranges');
 
 // ----- Patient side: choose which doctors can see my reports -----
 
@@ -42,17 +45,31 @@ async function removeDoctor(patientId, doctorId) {
 
 // ----- Doctor side: patients assigned to me -----
 
+// Each patient with a summary of the last 30 days, so the doctor can see at a glance who needs attention.
 async function listPatients(doctorId) {
+  const since = addDays(todayInTimeZone(config.timeZone), -29);
   const { rows } = await pool.query(
     `SELECT u.id, u.name, u.email, dp.created_at AS assigned_at,
-            (SELECT MAX(r.reading_date) FROM readings r WHERE r.user_id = u.id) AS last_reading_date
+            s.last_reading_date, s.recent_count, s.recent_average, s.recent_in_range
        FROM doctor_patients dp
        JOIN users u ON u.id = dp.patient_id
+       LEFT JOIN LATERAL (
+         SELECT MAX(r.reading_date)                                          AS last_reading_date,
+                COUNT(*) FILTER (WHERE r.reading_date >= $2)::int            AS recent_count,
+                ROUND(AVG(r.value) FILTER (WHERE r.reading_date >= $2), 1)   AS recent_average,
+                COUNT(*) FILTER (WHERE r.reading_date >= $2
+                                   AND r.value BETWEEN $3 AND $4)::int       AS recent_in_range
+           FROM readings r
+          WHERE r.user_id = u.id
+       ) s ON TRUE
       WHERE dp.doctor_id = $1
       ORDER BY u.name`,
-    [doctorId]
+    [doctorId, since, LOW_BELOW, HIGH_ABOVE]
   );
-  return rows;
+  return rows.map((row) => ({
+    ...row,
+    recent_average: row.recent_average === null ? null : Number(row.recent_average),
+  }));
 }
 
 // Returns the patient if they are assigned to this doctor, otherwise a 404
